@@ -4,12 +4,14 @@ import react from "@vitejs/plugin-react-swc";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import svgr from "vite-plugin-svgr";
+import { prerenderLanding } from "./plugins/prerender-landing.ts";
 
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
     svgr(),
+    prerenderLanding(),
     VitePWA({
       // 갱신 시점을 사용자가 고르도록 토스트로 알린다. main.tsx에서 직접
       // 등록하므로 자동 주입 스크립트는 끈다.
@@ -45,13 +47,20 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
-        // 설치 조건을 채우는 앱 셸만 precache 한다. 글꼴 조각(woff2 92개, 모두 2.8MB)과 OG 공유 이미지는
-        // 첫 방문 트래픽만 키우고 앱 구동에 필수는 아니라 HTTP 캐시에 맡긴다.
-        // 글꼴은 브라우저가 화면에 나온 글자가 든 조각만 골라 받으므로 미리 받아 둘 필요가 없다.
-        globPatterns: ["**/*.{css,html,js}"],
-        globIgnores: ["**/node_modules/**/*", "images/**"],
-        navigateFallbackDenylist: [/^\/api\//],
+      // 화면마다 다른 HTML을 주려고 서비스 워커를 직접 쓴다(src/sw.ts). "/"는 landing.html,
+      // 다른 화면은 app.html을 받는다.
+      strategies: "injectManifest",
+      srcDir: "src",
+      filename: "sw.ts",
+      injectManifest: {
+        // 설치 조건을 채우는 앱 셸과 랜딩 카드 이미지 두 장만 precache 한다. 카드 이미지는 HTTP 캐시가
+        // 만료되거나 Safari가 새로고침마다 다시 받는 동안 카드가 비어 보여서 넣었다.
+        // 글꼴 조각(woff2 92개, 모두 2.8MB)과 OG 공유 이미지는 첫 방문 트래픽만 키우고 앱 구동에
+        // 필수는 아니라 HTTP 캐시에 맡긴다. 글꼴은 브라우저가 화면에 나온 글자가 든 조각만 골라 받는다.
+        globPatterns: ["**/*.{css,html,js}", "assets/landing-*.webp"],
+        // index.html은 Pages가 /index.html을 /로 보내 landing.html 내용이 저장되므로 빼고,
+        // 같은 내용의 app.html을 다른 화면용으로 쓴다(plugins/prerender-landing.ts).
+        globIgnores: ["**/node_modules/**/*", "images/**", "index.html"],
       },
     }),
   ],
