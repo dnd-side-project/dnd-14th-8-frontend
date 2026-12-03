@@ -21,10 +21,8 @@ const precached = [...sw.matchAll(/"url":"([^"]+)"/g)].map((m) => m[1]);
 
 const root =
   landing.match(/<div id="root">([\s\S]*?)<\/div>\s*<script/)?.[1] ?? "";
-expect(
-  root.startsWith("<main"),
-  "landing.html의 #root가 <main>으로 시작하지 않는다.",
-);
+// 앱 전체 트리를 그리므로 <main>은 #root 안쪽 깊이 있다(src/prerender/landing.tsx).
+expect(root.includes("<main"), "landing.html의 #root에 랜딩(<main>)이 없다.");
 for (const text of ["일정 조율하기", "중간 장소 찾기"]) {
   expect(root.includes(text), `landing.html에 "${text}"가 없다.`);
 }
