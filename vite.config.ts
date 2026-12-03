@@ -47,7 +47,12 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
+      // 화면마다 다른 HTML을 주려고 서비스 워커를 직접 쓴다(src/sw.ts). "/"는 landing.html,
+      // 다른 화면은 app.html을 받는다.
+      strategies: "injectManifest",
+      srcDir: "src",
+      filename: "sw.ts",
+      injectManifest: {
         // 설치 조건을 채우는 앱 셸과 랜딩 카드 이미지 두 장만 precache 한다. 카드 이미지는 HTTP 캐시가
         // 만료되거나 Safari가 새로고침마다 다시 받는 동안 카드가 비어 보여서 넣었다.
         // 글꼴 조각(woff2 92개, 모두 2.8MB)과 OG 공유 이미지는 첫 방문 트래픽만 키우고 앱 구동에
@@ -56,10 +61,6 @@ export default defineConfig({
         // index.html은 Pages가 /index.html을 /로 보내 landing.html 내용이 저장되므로 빼고,
         // 같은 내용의 app.html을 다른 화면용으로 쓴다(plugins/prerender-landing.ts).
         globIgnores: ["**/node_modules/**/*", "images/**", "index.html"],
-        // "/"로 끝나는 주소는 랜딩을 미리 그려 둔 landing.html로 찾고, 다른 화면은 app.html을 받는다.
-        directoryIndex: "landing.html",
-        navigateFallback: "app.html",
-        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],

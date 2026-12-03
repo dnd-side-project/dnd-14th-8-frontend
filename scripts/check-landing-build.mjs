@@ -16,6 +16,8 @@ const index = read("index.html");
 const app = read("app.html");
 const sw = read("sw.js");
 const redirects = read("_redirects");
+// injectManifest가 src/sw.ts의 self.__WB_MANIFEST 자리에 넣은 프리캐시 목록
+const precached = [...sw.matchAll(/"url":"([^"]+)"/g)].map((m) => m[1]);
 
 const root =
   landing.match(/<div id="root">([\s\S]*?)<\/div>\s*<script/)?.[1] ?? "";
@@ -46,7 +48,7 @@ expect(
 for (const url of images) {
   expect(existsSync(path.join(dist, url)), `${url} 파일이 dist에 없다.`);
   expect(
-    sw.includes(`"${url.replace(/^\//, "")}"`),
+    precached.includes(url.replace(/^\//, "")),
     `sw.js 프리캐시 목록에 ${url}가 없다.`,
   );
 }
@@ -59,23 +61,23 @@ expect(
   !index.includes('rel="preload" as="image"'),
   "index.html에 이미지 preload가 들어갔다.",
 );
-expect(
-  sw.includes('"landing.html"'),
-  "sw.js 프리캐시 목록에 landing.html이 없다.",
-);
-expect(
-  sw.includes('directoryIndex:"landing.html"'),
-  "sw.js의 directoryIndex가 landing.html이 아니다.",
-);
+for (const file of ["landing.html", "app.html"]) {
+  expect(precached.includes(file), `sw.js 프리캐시 목록에 ${file}이 없다.`);
+}
 expect(app === index, "app.html이 index.html과 다르다.");
-expect(
-  sw.includes('createHandlerBoundToURL("app.html")'),
-  "sw.js가 다른 화면에 app.html을 내주지 않는다.",
-);
 // /index.html은 Pages가 /로 보내 landing.html 내용을 받으므로 미리 받으면 안 된다.
 expect(
-  !sw.includes('url:"index.html"'),
+  !precached.includes("index.html"),
   "sw.js 프리캐시 목록에 index.html이 들어갔다.",
+);
+// src/sw.ts의 두 NavigationRoute. 함수 이름은 압축되므로 인자 모양으로 찾는다.
+expect(
+  sw.includes('("landing.html"),{allowlist:[/^\\/(?:\\?.*)?$/]}'),
+  'sw.js가 "/"에 landing.html을 내주지 않는다.',
+);
+expect(
+  sw.includes('("app.html"),{denylist:[/^\\/api\\//]}'),
+  "sw.js가 다른 화면에 app.html을 내주지 않는다.",
 );
 expect(
   /^\/ \/landing 200$/m.test(redirects),
