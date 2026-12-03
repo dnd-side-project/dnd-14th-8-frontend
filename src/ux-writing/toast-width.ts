@@ -48,6 +48,16 @@ export function toastTextWidthRange(root: string, text: string): WidthRange {
   return { narrow: wide + LETTER_SPACING * [...text].length, wide };
 }
 
+/** Pretendard에 없는 글자. 이런 글자는 기기마다 다른 글꼴로 그려져 너비를 계산할 수 없다. */
+export function missingGlyphs(root: string, text: string): string[] {
+  const loaded = loadFont(root);
+  return [...new Set(text)].filter(
+    (char) =>
+      !/\s/.test(char) &&
+      !loaded.hasGlyphForCodePoint(char.codePointAt(0) ?? 0),
+  );
+}
+
 /** 토스트 상자에서 글자를 뺀 너비. 아이콘이 있는 토스트(성공, 실패)와 없는 토스트(안내)가 다르다. */
 export const toastChromeWidth = (hasIcon: boolean) =>
   PADDING + (hasIcon ? ICON_AND_GAP : 0);

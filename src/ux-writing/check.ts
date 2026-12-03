@@ -1,5 +1,5 @@
 import type { Copy, Where } from "./collect";
-import { toastWidth } from "./toast-width";
+import { missingGlyphs, toastWidth } from "./toast-width";
 
 interface AvoidCheck {
   type: "avoid";
@@ -51,8 +51,7 @@ export interface Rule {
   check?: Check;
   fixes?: Fix[];
   examples?: {
-    /** noFix: 고칠 말이 맞지 않아 일부러 적용하지 않는 어긴 예시다. */
-    bad: { text: string; where: Where; noFix?: true }[];
+    bad: { text: string; where: Where }[];
     good: { text: string; where: Where }[];
   };
 }
@@ -62,6 +61,7 @@ export interface RuleException {
   text: string;
   why: string;
   source: string[];
+  note?: string;
   allow?: { file: string; text: string }[];
 }
 
@@ -182,6 +182,7 @@ export function checkRule(
     .filter((copy) => !hasPlaceholder(copy.text))
     .filter(
       (copy) =>
+        missingGlyphs(root, copy.text).length > 0 ||
         toastWidth(root, copy.text, copy.where !== "toast.message") > check.px,
     )
     .map(violation);

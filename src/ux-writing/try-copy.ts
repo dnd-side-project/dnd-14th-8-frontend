@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkCopies, type Rule, type RuleException } from "./check";
 import type { Copy, Where } from "./collect";
-import { toastWidth } from "./toast-width";
+import { missingGlyphs, toastWidth } from "./toast-width";
 
 const root = process.cwd();
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
@@ -46,7 +46,12 @@ candidates.forEach((text, index) => {
   const copy: Copy = { text, where, file: "후보", line: index + 1 };
   const violations = checkCopies(rules, [copy], exceptions, root);
   console.log(`\n${index + 1}. "${text}"`);
-  if (where.startsWith("toast.")) {
+  const missing = where.startsWith("toast.") ? missingGlyphs(root, text) : [];
+  if (missing.length > 0) {
+    console.log(
+      `   Pretendard에 없는 글자(${missing.join(" ")})가 있어 토스트 너비를 계산할 수 없다`,
+    );
+  } else if (where.startsWith("toast.")) {
     const width = toastWidth(root, text, where !== "toast.message");
     console.log(
       `   토스트 너비 ${width.toFixed(1)}px / 335px${width > 335 ? " (넘침)" : ""}`,
