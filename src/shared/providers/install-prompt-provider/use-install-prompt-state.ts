@@ -52,9 +52,11 @@ function isRunningStandalone() {
 }
 
 export function useInstallPromptState(isEnabled: boolean) {
-  const [deferredPrompt, setDeferredPrompt] = useState(
-    () => window.__moyeorakInstallPrompt,
-  );
+  // 붙잡아둔 이벤트는 마운트한 뒤 이펙트에서 읽는다. 빌드할 때 Node에서 랜딩을 미리
+  // 그리면 window가 없다(#295). 안내 시트는 3초가 지난 뒤에야 이 값을 보므로, 마운트 뒤에
+  // 읽어도 동작은 그대로다.
+  const [deferredPrompt, setDeferredPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
   const [isDelayElapsed, setIsDelayElapsed] = useState(false);
   const [mode, setMode] = useState<InstallPromptMode>("hidden");
   const [isMounted, setIsMounted] = useState(false);
@@ -93,6 +95,7 @@ export function useInstallPromptState(isEnabled: boolean) {
       setDeferredPrompt(window.__moyeorakInstallPrompt);
     };
 
+    handleDeferredPrompt();
     window.addEventListener(DEFERRED_PROMPT_EVENT, handleDeferredPrompt);
 
     return () => {

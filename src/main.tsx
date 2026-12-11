@@ -1,18 +1,9 @@
 import "@/index.css";
 import { registerSW } from "virtual:pwa-register";
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { CustomRoutes } from "@/routes";
-import { BackendConnectionProvider } from "@/shared/providers/backend-connection-provider";
-import { InstallPromptProvider } from "@/shared/providers/install-prompt-provider";
+import { createRoot, hydrateRoot } from "react-dom/client";
+import { App } from "@/app";
 import { ReactRouterProvider } from "@/shared/providers/react-router-provider";
-import { ShareSheetProvider } from "@/shared/providers/share-sheet-provider";
-import { TanstackQueryProvider } from "@/shared/providers/tanstack-query-provider";
-import { ToastProvider } from "@/shared/providers/toast-provider";
-import {
-  openUpdatePrompt,
-  UpdatePromptProvider,
-} from "@/shared/providers/update-prompt-provider";
+import { openUpdatePrompt } from "@/shared/providers/update-prompt-provider";
 import { createUpdateNotifier } from "@/shared/utils/service-worker-update";
 
 const updateNotifier = createUpdateNotifier({
@@ -35,25 +26,20 @@ const handleInstallPromptVisibility = (isVisible: boolean) => {
 
 const rootElement = document.getElementById("root");
 if (rootElement) {
-  createRoot(rootElement).render(
-    <StrictMode>
-      <BackendConnectionProvider>
-        <TanstackQueryProvider>
-          <ReactRouterProvider>
-            <ToastProvider>
-              <UpdatePromptProvider onRefresh={updateNotifier.applyUpdate}>
-                <ShareSheetProvider>
-                  <InstallPromptProvider
-                    onVisibilityChange={handleInstallPromptVisibility}
-                  >
-                    <CustomRoutes />
-                  </InstallPromptProvider>
-                </ShareSheetProvider>
-              </UpdatePromptProvider>
-            </ToastProvider>
-          </ReactRouterProvider>
-        </TanstackQueryProvider>
-      </BackendConnectionProvider>
-    </StrictMode>,
+  const app = (
+    <App
+      Router={ReactRouterProvider}
+      onRefresh={updateNotifier.applyUpdate}
+      onInstallPromptVisibilityChange={handleInstallPromptVisibility}
+    />
   );
+
+  // "/"는 빌드할 때 랜딩을 미리 그려 둔 landing.html을 받는다. React 문서는 빌드 때 그린 HTML에
+  // hydrateRoot를 쓰라고 한다. createRoot는 그 HTML을 지우고 새로 그린다. 다른 화면은 #root가
+  // 빈 HTML을 받으므로 createRoot로 그린다(#295).
+  if (rootElement.hasChildNodes()) {
+    hydrateRoot(rootElement, app);
+  } else {
+    createRoot(rootElement).render(app);
+  }
 }
