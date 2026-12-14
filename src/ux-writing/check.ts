@@ -79,21 +79,35 @@ export interface Violation {
 const inWhere = (copy: Copy, where: string[]) =>
   where.includes("*") || where.includes(copy.where);
 
+const SPACED_AUXILIARY = /([가-힣]) (주세요|보세요)/g;
+
+/** 연결어미 "-아/-어"가 붙은 꼴로만 쓰이는 끝 글자. */
+const CONNECTIVE_ENDINGS = new Set(["해", "돼", "봐", "놔", "써"]);
+
+/**
+ * 끝 글자만 보고 "-아/-어"가 붙은 본용언인지 정한다.
+ * 해, 돼, 봐, 놔, 써와 받침 없이 ㅕ, ㅝ로 끝나는 글자(려, 쳐, 줘, 워 등)만 본용언으로 본다.
+ * 대명사 "뭐"는 뺀다("뭐 보세요").
+ * 가, 와, 게, 께, 테, 서, 화, 개처럼 조사(친구가, 친구와, 친구에게, 친구한테, 여기서)나
+ * 명사(영화, 개)의 끝 글자와 같은 글자는 구분할 수 없으므로 잡지도 고치지도 않는다.
+ * 그래서 "찾아 보세요", "골라 주세요", "보내 주세요"는 놓친다.
+ */
+function endsWithConnective(syllable: string): boolean {
+  if (CONNECTIVE_ENDINGS.has(syllable)) return true;
+  if (syllable === "뭐") return false;
+  const code = syllable.charCodeAt(0) - 0xac00;
+  const hasFinal = code % 28 !== 0;
+  const vowel = Math.floor(code / 28) % 21;
+  return !hasFinal && (vowel === 6 || vowel === 14);
+}
+
 /** "해 주세요", "기다려 보세요"처럼 본용언과 "주세요", "보세요"를 띄어 쓴 곳을 찾는다. */
 function hasSpacedAuxiliary(text: string): boolean {
-  for (const match of text.matchAll(/([가-힣]) (주세요|보세요)/g)) {
-    const code = match[1].charCodeAt(0) - 0xac00;
-    const hasFinal = code % 28 !== 0;
-    const vowel = Math.floor(code / 28) % 21;
-    // 받침 없이 ㅏ ㅐ ㅓ ㅔ ㅕ ㅘ ㅙ ㅝ ㅞ로 끝나는 말(해, 려, 와 등)은 연결어미 "-아/-어"가 붙은 꼴이다.
-    // "이름을 주세요"처럼 조사 뒤에 온 "주세요"는 받침이 있어서 걸리지 않는다.
-    if (!hasFinal && [0, 1, 4, 5, 6, 9, 10, 14, 15].includes(vowel))
-      return true;
+  for (const match of text.matchAll(SPACED_AUXILIARY)) {
+    if (endsWithConnective(match[1])) return true;
   }
   return false;
 }
-
-const SPACED_AUXILIARY = /([가-힣]) (주세요|보세요)/g;
 
 /** 규칙의 fixes를 차례로 적용한다. 바뀌지 않으면 null이다. */
 export function suggestFix(rule: Rule, text: string): string | null {
@@ -111,8 +125,12 @@ export function suggestFix(rule: Rule, text: string): string | null {
   return next === text ? null : next;
 }
 
-/** 변수 자리가 있는 문구는 너비를 계산할 수 없다. */
-const hasPlaceholder = (text: string) => /\{[^}]*\}/.test(text);
+/** 변수 자리가 있는 문구는 들어갈 값을 몰라 너비를 계산할 수 없다. */
+export const hasPlaceholder = (text: string) => /\{[^}]*\}/.test(text);
+
+/** 변수 자리를 뺀 고정 부분. 고정 부분의 글자는 Pretendard에 있는지 확인할 수 있다. */
+export const withoutPlaceholders = (text: string) =>
+  text.replace(/\{[^}]*\}/g, "");
 
 /** 규칙 하나로 문구들을 검사한다. */
 export function checkRule(
@@ -179,11 +197,12 @@ export function checkRule(
       .map(violation);
   }
   return targets
-    .filter((copy) => !hasPlaceholder(copy.text))
     .filter(
       (copy) =>
-        missingGlyphs(root, copy.text).length > 0 ||
-        toastWidth(root, copy.text, copy.where !== "toast.message") > check.px,
+        missingGlyphs(root, withoutPlaceholders(copy.text)).length > 0 ||
+        (!hasPlaceholder(copy.text) &&
+          toastWidth(root, copy.text, copy.where !== "toast.message") >
+            check.px),
     )
     .map(violation);
 }

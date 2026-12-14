@@ -252,6 +252,47 @@ describe("규칙별 검사", () => {
     expect(check("출발지 추가하기", [listTitle])).toEqual([]);
   });
 
+  it("S07: 조사나 명사 뒤의 '주세요', '보세요'는 잡지도 고치지도 않는다", () => {
+    const rule = ruleById.get("S07") as Rule;
+    const found = (text: string) =>
+      checkRule(rule, [example(text, "text")], exceptions, root).length;
+
+    for (const text of [
+      "친구에게 주세요",
+      "선생님께 주세요",
+      "친구한테 주세요",
+      "친구와 보세요",
+      "친구가 보세요",
+      "여기서 보세요",
+      "영화 보세요",
+      "물 한 개 주세요",
+      "뭐 보세요",
+    ]) {
+      expect(found(text), text).toBe(0);
+      expect(suggestFix(rule, text), text).toBeNull();
+    }
+    for (const { text, fixed } of [
+      { text: "다시 시도해 주세요", fixed: "다시 시도해주세요" },
+      { text: "잠시만 기다려 주세요", fixed: "잠시만 기다려주세요" },
+      { text: "링크를 알려 주세요", fixed: "링크를 알려주세요" },
+      { text: "한 번 써 보세요", fixed: "한 번 써보세요" },
+    ]) {
+      expect(found(text), text).toBe(1);
+      expect(suggestFix(rule, text), text).toBe(fixed);
+    }
+  });
+
+  it("P02: 변수 자리가 있어도 고정 부분에 Pretendard에 없는 글자가 있으면 잡는다", () => {
+    const rule = ruleById.get("P02") as Rule;
+    const found = (text: string) =>
+      checkRule(rule, [example(text, "toast.success")], exceptions, root)
+        .length;
+
+    expect(found("🎉 {name}님, 복사했어요")).toBe(1);
+    // 고정 부분의 글자가 모두 있으면 너비를 계산할 수 없어 잡지 않는다.
+    expect(found("{name}님을 초대했어요")).toBe(0);
+  });
+
   it("예외에 적은 느낌표 문구는 통과시킨다", () => {
     const rule = ruleById.get("S09") as Rule;
     const allowed = exceptions.find((item) => item.id === "X4")?.allow ?? [];
@@ -452,6 +493,10 @@ describe("토스트 너비 계산", () => {
 
   it("브라우저 8곳에서 잰 글자 너비가 모두 계산한 두 값 사이에 있다", () => {
     expect(measured.browsers.length).toBe(8);
+    // 글꼴 차이가 나던 휴대폰 브라우저 두 종류가 빠지지 않게 한다.
+    const names = measured.browsers.map(({ browser }) => browser);
+    expect(names.some((name) => /iOS.*Safari/.test(name))).toBe(true);
+    expect(names.some((name) => /Android.*Chrome/.test(name))).toBe(true);
     for (const { browser, rows } of measured.browsers) {
       expect(rows.length, browser).toBeGreaterThan(90);
       for (const row of rows) {
