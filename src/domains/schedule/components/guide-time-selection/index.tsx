@@ -43,7 +43,7 @@ function GuideLegendItem({
 export function GuideTimeSelection({
   availableLabel = "가능",
   className,
-  description = "꾹 눌러서 가능한 시간을 선택해보세요",
+  description = "꾹 누른 채로 움직여 가능한 시간을 선택해보세요",
   unavailableLabel = "불가",
   ...props
 }: GuideTimeSelectionProps) {
