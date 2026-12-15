@@ -25,7 +25,7 @@ export const updateDepartureFormSchema = z
       .trim()
       .min(1, "이름을 입력해주세요")
       .max(NAME_MAX_LENGTH, `최대 ${NAME_MAX_LENGTH}자까지 입력할 수 있어요`),
-    departureLocation: z.string().min(1, "출발지를 선택해주세요"),
+    departureLocation: z.string().min(1),
     departureAddress: z.string().optional(),
     departureLat: z.string().min(1),
     departureLng: z.string().min(1),
@@ -102,7 +102,7 @@ export function useUpdateDepartureForm({
         }),
       ]);
 
-      toast.success("출발지가 수정되었어요");
+      toast.success("출발지를 수정했어요");
       returnToOrigin();
     } catch (error) {
       console.error("출발지 수정 실패:", error);
@@ -110,7 +110,7 @@ export function useUpdateDepartureForm({
         toast.error(OUT_OF_SERVICE_AREA_MESSAGE);
         return;
       }
-      toast.error("출발지를 수정하지 못했어요. 다시 시도해주세요");
+      toast.error("출발지를 수정하지 못했어요");
     }
   });
 

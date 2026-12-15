@@ -19,11 +19,11 @@ export function getScheduleMainAction({
 }): ScheduleMainAction {
   // 확정된 뒤에는 탭과 상관없이 장소로 안내한다.
   if (permissions.canMoveToLocation) {
-    return { type: "move", label: "장소 보러 가기" };
+    return { type: "move", label: "중간지점 찾으러 가기" };
   }
 
   if (tab === "optimal" && permissions.canConfirmSchedule) {
-    return { type: "confirm", label: "장소 정하러 가기" };
+    return { type: "confirm", label: "중간지점 찾으러 가기" };
   }
 
   return {

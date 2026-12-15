@@ -44,7 +44,7 @@ describe("ScheduleMainSummaryContent", () => {
     const markup = renderSummary();
 
     expect(markup).toContain("김혜인님의 모임");
-    expect(markup).toContain("현재 3명이 참여했어요");
+    expect(markup).toContain("지금 3명이 참여했어요");
     expect(markup).toContain("12.24-12.25");
     expect(markup).toContain("9:00-12:00");
   });
@@ -80,8 +80,8 @@ describe("ScheduleMainSummary", () => {
     );
 
     expect(markup).toContain("김혜인님의 모임");
-    expect(markup).toContain("현재 5명이 참여했어요");
-    expect(markup).not.toContain("현재 8명이 참여했어요");
+    expect(markup).toContain("지금 5명이 참여했어요");
+    expect(markup).not.toContain("지금 8명이 참여했어요");
     expect(markup).toContain("12.24-12.25");
   });
 });

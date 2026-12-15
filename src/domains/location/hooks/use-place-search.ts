@@ -9,7 +9,7 @@ import { toast } from "@/shared/components/toast";
 const SEARCH_ERROR_TOAST_ID = "place-search-error";
 
 function showSearchFailure() {
-  toast.error("장소를 검색하지 못했어요. 다시 시도해주세요", {
+  toast.error("장소를 검색하지 못했어요", {
     id: SEARCH_ERROR_TOAST_ID,
   });
 }

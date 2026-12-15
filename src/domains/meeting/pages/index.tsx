@@ -28,7 +28,7 @@ export function LandingPage() {
           />
 
           <FlowSelectCard
-            title="중간 장소 찾기"
+            title="중간지점 찾기"
             description="모두가 효율적인 장소 찾기"
             graphicSrc={landingLocationGraphic}
             className="shadow-[0_0_8px_var(--colors-shadow-neutral-default)]"

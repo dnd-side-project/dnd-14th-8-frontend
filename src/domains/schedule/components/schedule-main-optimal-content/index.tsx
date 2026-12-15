@@ -19,8 +19,8 @@ export function ScheduleMainOptimalContent() {
   if (isPending) {
     return (
       <PlaceholderContent
-        title="최적일정을 불러오는 중이에요"
-        description="잠시만 기다려주세요."
+        title="최적 일정을 불러오는 중이에요"
+        description="잠시만 기다려주세요"
       />
     );
   }
@@ -103,7 +103,7 @@ export function ScheduleMainOptimalContent() {
             aria-expanded={isExpanded}
             onClick={() => setIsExpanded((prev) => !prev)}
           >
-            {isExpanded ? "더보기 접기" : "최적일정 더보기"}
+            {isExpanded ? "더보기 접기" : "최적 일정 더보기"}
           </Button>
         </>
       )}

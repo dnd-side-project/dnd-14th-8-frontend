@@ -26,7 +26,7 @@ describe("getInsufficientDepartureCopy", () => {
       }),
     ).toEqual({
       title: "두 명 이상의 출발지가 필요해요",
-      description: "링크를 공유하거나 직접 출발지를 추가해 보세요",
+      description: "링크를 공유하거나 직접 출발지를 추가해보세요",
     });
   });
 

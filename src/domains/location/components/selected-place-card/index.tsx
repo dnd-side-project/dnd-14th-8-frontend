@@ -47,7 +47,7 @@ export function SelectedPlaceCard({
         </div>
         {/* 공유 시트, 설치 안내의 닫기와 같은 조합이다. */}
         <IconButton
-          aria-label="닫기"
+          aria-label={`${name} 닫기`}
           size="sm"
           variant="clear"
           className="shrink-0"

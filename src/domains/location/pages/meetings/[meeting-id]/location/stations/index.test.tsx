@@ -302,7 +302,7 @@ describe("결과 화면 주변 살펴보기에서 장소 고르기(#271)", () =>
     expect(navigationType()).toBe("PUSH");
   });
 
-  it("고른 상태의 시트는 장소 카드 하나이고 아래 버튼은 자세히 보기 하나다", async () => {
+  it("고른 상태의 시트는 장소 카드 하나이고 아래 버튼은 카카오맵에서 보기 하나다", async () => {
     renderResult({ path: LIST_PATH });
     await screen.findByText("을지 스터디카페");
 
@@ -312,11 +312,15 @@ describe("결과 화면 주변 살펴보기에서 장소 고르기(#271)", () =>
     expect(title).toBeTruthy();
     expect(screen.getByText("서울 중구 을지로 101")).toBeTruthy();
     expect(screen.getByText("을지로3가역에서 260m")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "닫기" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "자세히 보기" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "을지 스터디카페 닫기" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "카카오맵에서 보기" }),
+    ).toBeTruthy();
 
     // 제목, 역 카드, 탭, 분류 칩, 다른 장소 카드, 공유, 출발지 버튼은 없다.
-    expect(screen.queryByText(/가장 최적의/)).toBeNull();
+    expect(screen.queryByText(/최적의/)).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.queryByRole("button", { name: "스터디룸" })).toBeNull();
     expect(document.body.textContent).not.toContain("평균");
@@ -325,10 +329,10 @@ describe("결과 화면 주변 살펴보기에서 장소 고르기(#271)", () =>
     expect(screen.queryByText("출발지 관리하기")).toBeNull();
   });
 
-  it("자세히 보기는 카카오맵 장소 페이지를 새 창으로 여는 링크다", async () => {
+  it("카카오맵에서 보기는 카카오맵 장소 페이지를 새 창으로 여는 링크다", async () => {
     renderResult({ path: `${LIST_PATH}&place_id=9000` });
 
-    const link = await screen.findByRole("link", { name: "자세히 보기" });
+    const link = await screen.findByRole("link", { name: "카카오맵에서 보기" });
 
     // window.open은 아이폰 홈 화면 앱에 빈 창을 남겨서 링크로 연다(#282).
     expect(link.getAttribute("href")).toBe("https://place.map.kakao.com/9000");
@@ -383,11 +387,13 @@ describe("결과 화면 주변 살펴보기에서 장소 고르기(#271)", () =>
     await screen.findByText("을지 스터디카페");
     fireEvent.click(listCard("9001"));
 
-    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "을지 스터디카페 닫기" }),
+    );
 
     expect(navigationType()).toBe("POP");
     expect(currentUrl().searchParams.has("place_id")).toBe(false);
-    expect(screen.getByText(/가장 최적의/)).toBeTruthy();
+    expect(screen.getByText(/최적의/)).toBeTruthy();
     expect(screen.getByRole("tab", { name: "주변 살펴보기" })).toBeTruthy();
   });
 
@@ -395,7 +401,9 @@ describe("결과 화면 주변 살펴보기에서 장소 고르기(#271)", () =>
     renderResult({ path: `${LIST_PATH}&place_id=9001` });
     await screen.findByRole("heading", { name: "을지 스터디카페" });
 
-    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "을지 스터디카페 닫기" }),
+    );
 
     const url = currentUrl();
     expect(navigationType()).toBe("REPLACE");
@@ -414,10 +422,10 @@ describe("결과 화면 주변 살펴보기에서 장소 고르기(#271)", () =>
 
     expect(navigationType()).toBe("REPLACE");
     expect(currentUrl().searchParams.has("place_id")).toBe(false);
-    expect(screen.queryByRole("button", { name: "닫기" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /닫기$/ })).toBeNull();
     expect(screen.getByText("출발지 관리하기")).toBeTruthy();
     expect(toastMessage).toHaveBeenCalledTimes(1);
-    expect(toastMessage).toHaveBeenCalledWith("장소 정보를 찾을 수 없어요", {
+    expect(toastMessage).toHaveBeenCalledWith("장소 정보를 찾지 못했어요", {
       id: "nearby-place-not-found",
     });
     toastMessage.mockRestore();
@@ -462,7 +470,9 @@ describe("결과 화면 주변 살펴보기에서 장소 고르기(#271)", () =>
     await screen.findByText("을지 스터디카페");
 
     fireEvent.click(listCard("9001"));
-    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "을지 스터디카페 닫기" }),
+    );
     fireEvent.click(listCard("9000"));
     await screen.findByRole("heading", { name: "모여 스터디룸" });
 
@@ -493,7 +503,9 @@ describe("결과 화면 주변 살펴보기에서 장소 고르기(#271)", () =>
       screen.getByRole("heading", { name: "을지 스터디카페" }),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "을지 스터디카페 닫기" }),
+    );
     expect(document.activeElement).toBe(listCard("9001"));
   });
 
@@ -752,7 +764,9 @@ describe("고른 상태의 지도(#271)", () => {
     expect(map.setZoom).toHaveBeenCalledTimes(fitsBeforeSelect);
     expect(map.panTo).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "을지 스터디카페 닫기" }),
+    );
     await settleMap();
 
     expect(map.setZoom.mock.calls.length).toBeGreaterThan(fitsBeforeSelect);
@@ -1036,11 +1050,11 @@ describe("분류와 조건을 바꿀 때(#275)", () => {
     expect(screen.getByText("모여 회의실")).toBeTruthy();
   });
 
-  it("개인별 루트 탭에 갔다 오면 이전 결과를 남기지 않고 새로 찾는다", async () => {
+  it("개인별 경로 탭에 갔다 오면 이전 결과를 남기지 않고 새로 찾는다", async () => {
     renderResult({ path: LIST_PATH });
     await screen.findByText("을지 스터디카페");
 
-    fireEvent.click(screen.getByRole("tab", { name: "개인별 루트" }));
+    fireEvent.click(screen.getByRole("tab", { name: "개인별 경로" }));
     // 탭을 닫으면 받은 장소는 다음 틱에 버려진다(gcTime 0). 사람이 탭을 오가는 사이는 그보다 길다.
     await settleMap();
     const finish = holdNextSearch();
@@ -1209,7 +1223,7 @@ describe("축소하면 장소 핀을 점으로(#277)", () => {
     await settleMap();
     expect(placePinShapes()).toEqual(["dot"]);
 
-    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(screen.getByRole("button", { name: "모여 스터디룸 닫기" }));
     await settleMap();
 
     expect(placePinShapes()).toEqual(["pin", "pin"]);
@@ -1247,7 +1261,7 @@ describe("축소하면 장소 핀을 점으로(#277)", () => {
     expect(expectRefitBaseline(map)).toBeLessThan(fitZoom);
   });
 
-  it("개인별 루트 탭에서 축소한 채 주변 살펴보기 탭을 열면 장소에 다시 맞춰 핀으로 그리고, 그 단계가 기준이 된다", async () => {
+  it("개인별 경로 탭에서 축소한 채 주변 살펴보기 탭을 열면 장소에 다시 맞춰 핀으로 그리고, 그 단계가 기준이 된다", async () => {
     const map = createFakeMap({ appliesZoom: true });
     renderResult({
       path: "/meetings/m1/location/stations?station_id=101",

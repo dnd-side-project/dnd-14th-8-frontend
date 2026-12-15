@@ -113,14 +113,14 @@ export function DepartureNewSearchPage() {
             onClick={getCurrentLocation}
             disabled={isFetchingLocation}
           >
-            {isFetchingLocation ? "불러오는 중..." : "현 위치 불러오기"}
+            {isFetchingLocation ? "불러오는 중" : "현재 위치 불러오기"}
           </Button>
         </div>
 
         <div className="mt-4 flex-1 overflow-y-auto">
           {isSearching && (
             <p className="textStyle_body4 mt-10 text-center text-fg-neutral-subtler">
-              검색 중...
+              검색 결과를 불러오는 중이에요
             </p>
           )}
 
@@ -165,7 +165,7 @@ export function DepartureNewSearchPage() {
                 <PlaceholderContent
                   graphic={<EmptyNotFoundCharacter />}
                   title="일치하는 주소가 없어요"
-                  description="검색한 지역을 다시 확인해 보세요."
+                  description="검색한 지역을 다시 확인해보세요"
                 />
               </div>
             )}

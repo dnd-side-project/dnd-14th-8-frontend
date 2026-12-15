@@ -13,7 +13,7 @@ export type ShareChannel = "kakaotalk" | "link" | "more";
 
 const SHARE_BUTTON_CHANNELS = {
   kakaotalk: { Icon: ShareKakaoTalkIcon, label: "카카오톡" },
-  link: { Icon: ShareLinkIcon, label: "링크복사" },
+  link: { Icon: ShareLinkIcon, label: "링크 복사" },
   more: { Icon: ShareMoreIcon, label: "더보기" },
 } satisfies Record<
   ShareChannel,

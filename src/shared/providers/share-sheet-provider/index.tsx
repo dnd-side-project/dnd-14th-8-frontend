@@ -25,11 +25,11 @@ export function ShareSheetProvider({ children }: PropsWithChildren) {
   const handleCopyShare = useCallback(async () => {
     const copied = await copyTextToClipboard(window.location.href);
     if (!copied) {
-      toast.error("링크를 복사하지 못했어요. 다시 시도해주세요");
+      toast.error("링크를 복사하지 못했어요");
       return;
     }
 
-    toast.success("링크가 복사되었어요");
+    toast.success("링크를 복사했어요");
     close();
   }, [close]);
 

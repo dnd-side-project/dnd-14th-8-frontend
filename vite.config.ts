@@ -19,7 +19,7 @@ export default defineConfig({
       injectRegister: null,
       includeAssets: ["favicon.ico", "favicon.svg", "favicon-180.png"],
       manifest: {
-        name: "모여락 | 모임 일정·장소 조율",
+        name: "모여락 | 모임 일정과 장소 조율",
         short_name: "모여락",
         description: "모임 일정과 장소를 쉽고 빠르게 정하는 모여락",
         lang: "ko",

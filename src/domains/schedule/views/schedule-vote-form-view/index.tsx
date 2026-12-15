@@ -154,7 +154,7 @@ export function ScheduleVoteFormView({
       <Modal
         open={isResetConfirmOpen}
         onOpenChange={onCancelResetConfirm}
-        title="입력한 내용을 모두 삭제할까요?"
+        title="입력한 일정을 초기화할까요?"
         body="초기화 후에는 복구할 수 없어요"
         mainLabel="초기화"
         onMain={onConfirmReset}
@@ -165,8 +165,8 @@ export function ScheduleVoteFormView({
       <Modal
         open={isExitConfirmOpen}
         onOpenChange={onCancelExitConfirm}
-        title="저장하지 않고 나가시겠어요?"
-        body="입력하신 내용이 모두 사라져요"
+        title="저장하지 않고 나갈까요?"
+        body="입력한 내용이 모두 사라져요"
         mainLabel="나가기"
         onMain={onConfirmExit}
         alternativeLabel="취소"

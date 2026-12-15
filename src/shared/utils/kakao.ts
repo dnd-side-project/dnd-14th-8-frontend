@@ -9,7 +9,7 @@ export function shareKakao(requestUrl: string): boolean {
       content: {
         title: "즐겁고 효율적인 모임 준비 할 사람, 여기 모여락!",
         description:
-          "참여자들의 일정 조율과 중간지점 탐색을 한 번에 할 수 있어요",
+          "참여자의 일정을 맞추고 중간지점까지 한 번에 찾을 수 있어요",
         imageUrl: "https://moyeorak.site/images/kakao-share.png",
         link: { mobileWebUrl: requestUrl, webUrl: requestUrl },
       },

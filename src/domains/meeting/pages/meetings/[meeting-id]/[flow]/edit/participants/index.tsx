@@ -62,16 +62,16 @@ export function MeetingEditParticipantsPage() {
           // TODO: 수정 -> 일정일 때, 장소일 떄
           navigate(`/meetings/${currentMeetingId}/schedule`);
 
-          toast.success("모임 인원이 수정되었어요");
+          toast.success("모임 인원을 수정했어요");
         },
         onError: () => {
-          toast.error("모임 인원을 수정하지 못했어요. 다시 시도해주세요");
+          toast.error("모임 인원을 수정하지 못했어요");
         },
       },
     );
   };
 
-  if (isLoading) return <div>로딩 중...</div>;
+  if (isLoading) return <div>모임 정보를 불러오는 중이에요</div>;
 
   return (
     <MobileLayout>
@@ -89,7 +89,7 @@ export function MeetingEditParticipantsPage() {
           selectableMin={selectableMin}
           helperText={getParticipantCountHelperText(joinedCount)}
           onBlockedSelect={() =>
-            toast.error("현재 참여 인원보다 적게 설정할 수 없어요", {
+            toast.error("지금 참여한 인원부터 선택할 수 있어요", {
               id: "participant-count-min",
             })
           }

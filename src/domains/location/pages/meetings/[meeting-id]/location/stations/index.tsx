@@ -153,12 +153,12 @@ const EMPTY_RECOMMENDATIONS: StationRecommendationDto[] = [];
 const EMPTY_NEARBY_PLACES: NearbyPlace[] = [];
 
 /** 주소의 장소(place_id)를 검색 결과에서 찾지 못했을 때 목록으로 열며 띄우는 안내(#271, 작성자 결정). */
-const PLACE_NOT_FOUND_MESSAGE = "장소 정보를 찾을 수 없어요";
+const PLACE_NOT_FOUND_MESSAGE = "장소 정보를 찾지 못했어요";
 /** 같은 안내가 연달아 쌓이지 않게 하나의 id로 띄운다. */
 const PLACE_NOT_FOUND_TOAST_ID = "nearby-place-not-found";
 
 const RESULT_TABS = [
-  { id: RESULT_TAB_VALUES.routes, label: "개인별 루트" },
+  { id: RESULT_TAB_VALUES.routes, label: "개인별 경로" },
   { id: RESULT_TAB_VALUES.nearby, label: "주변 살펴보기" },
 ];
 
@@ -403,9 +403,9 @@ export function LocationMainPage() {
   }, [searchParams, selectedStation, setSearchParams]);
 
   /**
-   * 시트의 탭과 주변 살펴보기 분류는 주소 쿼리에 둔다(#269). 값이 없으면 개인별 루트와 첫 분류다.
+   * 시트의 탭과 주변 살펴보기 분류는 주소 쿼리에 둔다(#269). 값이 없으면 개인별 경로와 첫 분류다.
    * 주변 살펴보기 탭은 추천역이 있을 때만 있어서, 추천이 없는 화면은 주소에 tab=nearby가 있어도
-   * 개인별 루트처럼 사람 핀을 보여 준다.
+   * 개인별 경로처럼 사람 핀을 보여 준다.
    */
   const resultTab = parseResultTab(
     searchParams.get(LOCATION_QUERY_PARAMS.resultTab),
@@ -529,7 +529,7 @@ export function LocationMainPage() {
     [nearbyPlaces],
   );
   /**
-   * 고른 역과 함께 지도에 담을 점. 개인별 루트 탭은 출발지, 주변 살펴보기 탭은 고른 분류의 장소다.
+   * 고른 역과 함께 지도에 담을 점. 개인별 경로 탭은 출발지, 주변 살펴보기 탭은 고른 분류의 장소다.
    * 장소를 찾는 중이면 undefined라 아직 맞추지 않고, 받으면 그때 맞춘다. 탭을 바꾸면 이 값이
    * 바뀌어 그 탭의 점에 다시 맞춘다.
    */
@@ -867,7 +867,7 @@ export function LocationMainPage() {
   }, [shownPlaceId]);
 
   /**
-   * 고른 장소 카드 시트의 높이(#271). peek을 시안 높이로 두면 카드가 짧아 거리 배지와 아래 "자세히 보기" 사이가
+   * 고른 장소 카드 시트의 높이(#271). peek을 시안 높이로 두면 카드가 짧아 거리 배지와 아래 "카카오맵에서 보기" 사이가
    * 크게 빈다(작성자가 실기기에서 확인). 카드 영역을 재서 시트의 peek을 그 높이에 맞춘다. 카드 영역의 아래 여백은
    * 아래 버튼 영역 높이 + 12px라, 배지와 버튼 사이는 이 12px와 ActionArea 위 여백 12px를 더한 24px다(시안).
    * 장소 이름과 주소는 한 줄이라 높이가 거의 같아서, 한 번 잰 값을 다음 고르기에도 쓴다(상태는 위 sheetSnap 옆).
@@ -892,7 +892,7 @@ export function LocationMainPage() {
     };
   }, [shownPlaceId]);
 
-  // 주변 살펴보기 탭을 연 동안은 사람 핀(이름표와 점)을 비운다. 핀 층은 지도에 그대로 둬서 개인별 루트로 돌아오면 바로 보인다.
+  // 주변 살펴보기 탭을 연 동안은 사람 핀(이름표와 점)을 비운다. 핀 층은 지도에 그대로 둬서 개인별 경로로 돌아오면 바로 보인다.
   const personPinShape: PinShape | null = isNearbyTab ? null : shownPinShape;
 
   const handleVoteAction = () => {
@@ -1007,8 +1007,7 @@ export function LocationMainPage() {
             className="flex flex-col gap-4 px-5 pb-[calc(var(--fixed-bottom-area-height,0px)+28px)]"
           >
             <h2 className="textStyle_title1 text-fg-neutral-strong">
-              가장 최적의{" "}
-              <span className="text-fg-brand-default">중간지점</span>
+              최적의 <span className="text-fg-brand-default">중간지점</span>
               이에요!
             </h2>
 
@@ -1097,7 +1096,7 @@ export function LocationMainPage() {
         )}
       </BottomSheet>
 
-      {/* 장소를 고른 상태의 아래 버튼은 "자세히 보기"(카카오맵 장소 페이지를 새 창으로) 하나다. 공유와 출발지 버튼은 숨긴다(#271). window.open이 아니라 링크로 연다. 아이폰 홈 화면 앱은 window.open 때 빈 브라우저 창을 먼저 띄우는데, 주소는 카카오맵 앱이 가져가 돌아오면 빈 창이 남는다(#282). */}
+      {/* 장소를 고른 상태의 아래 버튼은 "카카오맵에서 보기"(카카오맵 장소 페이지를 새 창으로) 하나다. 공유와 출발지 버튼은 숨긴다(#271). window.open이 아니라 링크로 연다. 아이폰 홈 화면 앱은 window.open 때 빈 브라우저 창을 먼저 띄우는데, 주소는 카카오맵 앱이 가져가 돌아오면 빈 창이 남는다(#282). */}
       {!isContentLoading && !(isPlaceSelected && !selectedPlace) && (
         <FixedBottomArea>
           {selectedPlace ? (
@@ -1110,7 +1109,7 @@ export function LocationMainPage() {
                     target="_blank"
                     rel="noopener"
                   >
-                    자세히 보기
+                    카카오맵에서 보기
                   </a>
                 </Button>
               }

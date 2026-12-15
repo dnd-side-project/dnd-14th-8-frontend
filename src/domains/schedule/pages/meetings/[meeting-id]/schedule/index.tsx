@@ -51,7 +51,7 @@ export function ScheduleMainPage() {
           navigate(`/meetings/${meetingId}/location/stations`); // 장소 메인 화면으로 이동
         },
         onError: () => {
-          toast.error("이동하지 못했어요. 다시 시도해주세요");
+          toast.error("중간지점 찾기로 이동하지 못했어요");
         },
       },
     );
@@ -78,9 +78,9 @@ export function ScheduleMainPage() {
       <Modal
         open={isLocationModalOpen}
         onOpenChange={setIsLocationModalOpen}
-        title="장소 정하기로 이동할까요?"
-        body="이동 후 일정 추가 및 수정이 불가능해요"
-        mainLabel="이동하기"
+        title="중간지점 찾기로 이동할까요?"
+        body="이동한 뒤에는 일정을 추가하거나 수정할 수 없어요"
+        mainLabel="이동"
         onMain={handleConfirmGoToLocation}
         alternativeLabel="취소"
         onAlternative={() => setIsLocationModalOpen(false)}

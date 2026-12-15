@@ -156,7 +156,7 @@ export function useScheduleVoteForm() {
   const isPending = schedulesQuery.isPending;
 
   // ── Actions ──
-  // 최적일정 탭(ScheduleMainOptimalContent)이 schedule-vote/results를
+  // 최적 일정 탭(ScheduleMainOptimalContent)이 schedule-vote/results를
   // 별도로 구독하므로 해당 캐시도 함께 무효화한다.
   const invalidateScheduleQueries = async () => {
     await Promise.all([
@@ -209,7 +209,7 @@ export function useScheduleVoteForm() {
     await invalidateScheduleQueries();
     // 저장 성공 시점을 새 기준점으로 잡아 isDirty를 false로 리셋
     reset(data);
-    toast.success(isEditMode ? "일정이 수정되었어요" : "일정이 추가되었어요");
+    toast.success(isEditMode ? "일정을 수정했어요" : "일정을 추가했어요");
     leaveForm();
   });
 
@@ -238,7 +238,7 @@ export function useScheduleVoteForm() {
     // 이름 칸에 보이던 에러는 이름이 그대로이므로 함께 유지한다.
     const currentName = getValues("name");
     reset({ name: currentName, selectedDates: [] }, { keepErrors: true });
-    toast.success("입력한 일정이 초기화되었어요");
+    toast.success("입력한 일정을 초기화했어요");
   };
 
   const handleBack = () => {

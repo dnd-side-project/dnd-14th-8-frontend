@@ -88,7 +88,7 @@ const PERMISSIONS: Record<
     participant: { ...NOTHING, canVote: true },
     visitor: { ...NOTHING, canVote: true },
   },
-  // 확정 모달의 "이동 후 일정 추가 및 수정이 불가능해요"를 지킨다.
+  // 확정 모달의 "이동한 뒤에는 일정을 추가하거나 수정할 수 없어요"를 지킨다.
   // 인원은 장소 단계에서도 "몇 명 중 몇 명"에 쓰여 모임장이 계속 고칠 수 있다.
   confirmed: {
     host: {

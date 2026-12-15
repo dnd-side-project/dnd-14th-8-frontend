@@ -34,7 +34,7 @@ describe("MeetingEditParticipantsPage", () => {
     expect(markup).not.toContain('aria-disabled="true"');
     // 첫 렌더의 값(2명)이 설정 인원(5명)보다 적어도 완료할 수 있어야 한다.
     expect(markup).not.toContain('disabled=""');
-    expect(markup).toContain("2명부터 20명까지 고를 수 있어요");
+    expect(markup).toContain("2명부터 20명까지 선택할 수 있어요");
   });
 
   it("blocks only the counts below the number of people who joined", () => {
@@ -42,6 +42,6 @@ describe("MeetingEditParticipantsPage", () => {
     expect(markup).toMatch(/aria-disabled="true"[^>]*>2명</);
     expect(markup).toMatch(/aria-disabled="true"[^>]*>3명</);
     expect(markup).not.toMatch(/aria-disabled="true"[^>]*>4명</);
-    expect(markup).toContain("지금 참여한 4명부터 20명까지 고를 수 있어요");
+    expect(markup).toContain("지금 참여한 4명부터 20명까지 선택할 수 있어요");
   });
 });
