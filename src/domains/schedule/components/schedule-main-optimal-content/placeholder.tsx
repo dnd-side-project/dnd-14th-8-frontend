@@ -33,7 +33,7 @@ export function ScheduleMainOptimalPlaceholder({
     <PlaceholderContent
       graphic={<EmptyNotYetCharacter />}
       title="아직 겹치는 시간대가 없어요"
-      description="시간표를 수정하거나 참여자들을 기다려보세요"
+      description="일정을 수정하거나 참여자들을 기다려보세요"
     />
   );
 }
