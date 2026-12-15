@@ -79,22 +79,34 @@ export interface Violation {
 const inWhere = (copy: Copy, where: string[]) =>
   where.includes("*") || where.includes(copy.where);
 
-const SPACED_AUXILIARY = /([가-힣]) (주세요|보세요)/g;
+const SPACED_AUXILIARY = /([가-힣]+) (주세요|보세요)/g;
 
 /** 연결어미 "-아/-어"가 붙은 꼴로만 쓰이는 끝 글자. */
 const CONNECTIVE_ENDINGS = new Set(["해", "돼", "봐", "놔", "써"]);
 
+/** "해"로 끝나지만 동사가 아닌 시간 명사. */
+const YEAR_NOUNS = new Set([
+  "올해",
+  "새해",
+  "지난해",
+  "이듬해",
+  "그해",
+  "첫해",
+  "매해",
+]);
+
 /**
- * 끝 글자만 보고 "-아/-어"가 붙은 본용언인지 정한다.
+ * 끝 글자를 보고 "-아/-어"가 붙은 본용언인지 정한다.
  * 해, 돼, 봐, 놔, 써와 받침 없이 ㅕ, ㅝ로 끝나는 글자(려, 쳐, 줘, 워 등)만 본용언으로 본다.
- * 대명사 "뭐"는 뺀다("뭐 보세요").
+ * 대명사 "뭐"와 올해, 새해처럼 "해"로 끝나는 시간 명사는 뺀다("뭐 보세요", "올해 주세요").
  * 가, 와, 게, 께, 테, 서, 화, 개처럼 조사(친구가, 친구와, 친구에게, 친구한테, 여기서)나
  * 명사(영화, 개)의 끝 글자와 같은 글자는 구분할 수 없으므로 잡지도 고치지도 않는다.
  * 그래서 "찾아 보세요", "골라 주세요", "보내 주세요"는 놓친다.
  */
-function endsWithConnective(syllable: string): boolean {
+function endsWithConnective(word: string): boolean {
+  if (word === "뭐" || YEAR_NOUNS.has(word)) return false;
+  const syllable = word.slice(-1);
   if (CONNECTIVE_ENDINGS.has(syllable)) return true;
-  if (syllable === "뭐") return false;
   const code = syllable.charCodeAt(0) - 0xac00;
   const hasFinal = code % 28 !== 0;
   const vowel = Math.floor(code / 28) % 21;
@@ -115,8 +127,8 @@ export function suggestFix(rule: Rule, text: string): string | null {
   let next = text;
   for (const fix of rule.fixes) {
     if ("type" in fix) {
-      next = next.replace(SPACED_AUXILIARY, (all, last: string, aux: string) =>
-        hasSpacedAuxiliary(all) ? `${last}${aux}` : all,
+      next = next.replace(SPACED_AUXILIARY, (all, word: string, aux: string) =>
+        hasSpacedAuxiliary(all) ? `${word}${aux}` : all,
       );
     } else {
       next = next.replace(new RegExp(fix.find, "g"), fix.replace);

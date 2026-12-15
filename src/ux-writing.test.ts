@@ -267,6 +267,8 @@ describe("규칙별 검사", () => {
       "영화 보세요",
       "물 한 개 주세요",
       "뭐 보세요",
+      "선물을 올해 주세요",
+      "새해 보세요",
     ]) {
       expect(found(text), text).toBe(0);
       expect(suggestFix(rule, text), text).toBeNull();
@@ -276,6 +278,7 @@ describe("규칙별 검사", () => {
       { text: "잠시만 기다려 주세요", fixed: "잠시만 기다려주세요" },
       { text: "링크를 알려 주세요", fixed: "링크를 알려주세요" },
       { text: "한 번 써 보세요", fixed: "한 번 써보세요" },
+      { text: "직접 해 보세요", fixed: "직접 해보세요" },
     ]) {
       expect(found(text), text).toBe(1);
       expect(suggestFix(rule, text), text).toBe(fixed);
