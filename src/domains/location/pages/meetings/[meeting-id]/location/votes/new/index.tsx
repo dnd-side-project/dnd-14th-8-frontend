@@ -187,7 +187,7 @@ export function DepartureNewPage() {
               disabled={!canSubmit || isSubmitPending}
               onClick={onSubmit}
             >
-              출발지 추가하기
+              완료
             </Button>
           }
         />

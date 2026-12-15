@@ -34,9 +34,11 @@ describe("SelectedPlaceCard", () => {
     expect(markup.match(/<button/g)).toHaveLength(1);
   });
 
-  it("닫기는 이름이 '닫기'인 아이콘 버튼이다", () => {
+  it("닫기는 이름이 '{장소 이름} 닫기'인 아이콘 버튼이다", () => {
     const markup = render();
 
-    expect(markup).toMatch(/<button[^>]*type="button"[^>]*aria-label="닫기"/);
+    expect(markup).toMatch(
+      /<button[^>]*type="button"[^>]*aria-label="모여 스터디룸 닫기"/,
+    );
   });
 });

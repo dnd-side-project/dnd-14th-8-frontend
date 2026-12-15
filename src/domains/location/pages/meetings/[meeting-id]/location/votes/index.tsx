@@ -57,7 +57,7 @@ export function DepartureListPage() {
             }),
           ]);
           setIsDeleteModalOpen(false);
-          toast.success("출발지가 삭제되었어요");
+          toast.success("출발지를 삭제했어요");
         },
       },
     );
@@ -123,7 +123,7 @@ export function DepartureListPage() {
       <Modal
         open={isDeleteModalOpen}
         onOpenChange={setIsDeleteModalOpen}
-        title="해당 출발지를 삭제할까요?"
+        title="이 출발지를 삭제할까요?"
         body="삭제 후에는 복구할 수 없어요"
         mainLabel="삭제"
         onMain={handleDelete}

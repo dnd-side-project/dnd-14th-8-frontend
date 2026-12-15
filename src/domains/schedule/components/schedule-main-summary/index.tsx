@@ -51,7 +51,7 @@ export function ScheduleMainSummaryContent({
         {hostName}님의 모임
       </p>
       <h1 className="textStyle_title1 mt-1 text-fg-neutral-faintest">
-        현재 {votedParticipantCount}명이 참여했어요
+        지금 {votedParticipantCount}명이 참여했어요
       </h1>
       <div className="mt-3 flex min-h-8 items-center justify-between gap-2">
         <dl className="textStyle_body5 flex min-w-0 items-center gap-3 text-fg-neutral-subtler">

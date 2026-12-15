@@ -175,7 +175,7 @@ export function RouteDetailPage() {
         {isLoading ? null : personalRoute ? (
           <div className="flex flex-col gap-4 px-5 pb-[106px]">
             <h2 className="textStyle_head1 text-fg-neutral-stronger">
-              {personalRoute.participant.participantName}님의 루트
+              {personalRoute.participant.participantName}님의 경로
             </h2>
 
             {/* SEED 안전 영역 패턴(스크롤되는 콘텐츠)처럼 칩 줄을 화면 끝까지 잇는다. 첫 칩은 다른 콘텐츠와 같은 20px에서 시작하고, 끝까지 넘기면 마지막 칩 뒤에 20px가 남는다. 좌우 20px는 포커스 링(두께 2px, 간격 2px) 자리도 맡고, 위아래는 4px를 두고 margin으로 되돌린다. */}
@@ -289,7 +289,7 @@ export function RouteDetailPage() {
         ) : (
           <div className="flex flex-col gap-4 px-5 pb-[106px]">
             <p className="textStyle_body2 text-center text-fg-neutral-subtle">
-              루트 정보를 찾을 수 없어요
+              경로 정보를 찾지 못했어요
             </p>
             <Button
               variant="default"
@@ -302,7 +302,7 @@ export function RouteDetailPage() {
                 )
               }
             >
-              추천역 목록으로 돌아가기
+              중간지점 결과로 돌아가기
             </Button>
           </div>
         )}

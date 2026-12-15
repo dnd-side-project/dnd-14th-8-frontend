@@ -52,13 +52,13 @@ export function BackendConnectionProvider({ children }: PropsWithChildren) {
             <div aria-live="polite" className="flex flex-col gap-2">
               <h1 className="textStyle_title1 text-fg-neutral-stronger">
                 {failed
-                  ? "연결이 잠시 지연되고 있어요"
+                  ? "연결이 잠시 늦어지고 있어요"
                   : "모임을 준비하고 있어요"}
               </h1>
               <p className="textStyle_body2 text-balance text-fg-neutral-default">
                 {failed
-                  ? "잠시 후 다시 시도해 주세요."
-                  : "첫 연결에는 몇 분 정도 걸릴 수 있어요. 잠시만 기다려 주세요."}
+                  ? "잠시 후 다시 시도해주세요"
+                  : "첫 연결에는 몇 분 정도 걸릴 수 있어요. 잠시만 기다려주세요"}
               </p>
             </div>
             {failed && (

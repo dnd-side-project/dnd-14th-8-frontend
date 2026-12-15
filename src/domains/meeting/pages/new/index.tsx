@@ -26,7 +26,7 @@ export function NewMeetingPage() {
     <MobileLayout>
       <section className="flex min-h-dvh flex-col px-5">
         <Header
-          title="모임 생성"
+          title="모임 만들기"
           onBack={() => navigate("/")}
           className="-mx-5 w-auto"
         />
@@ -58,7 +58,7 @@ export function NewMeetingPage() {
             <ParticipantCountChips
               value={field.value}
               onChange={field.onChange}
-              helperText={`${PARTICIPANT_COUNT_MIN}명부터 ${PARTICIPANT_COUNT_MAX}명까지 고를 수 있어요`}
+              helperText={`${PARTICIPANT_COUNT_MIN}명부터 ${PARTICIPANT_COUNT_MAX}명까지 선택할 수 있어요`}
               className="mt-6"
             />
           )}
@@ -75,7 +75,7 @@ export function NewMeetingPage() {
               disabled={!canSubmit || isSubmitPending}
               onClick={onSubmit}
             >
-              모임 생성하기
+              모임 만들기
             </Button>
           }
         />

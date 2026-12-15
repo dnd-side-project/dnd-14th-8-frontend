@@ -55,7 +55,7 @@ export const createDepartureFormSchema = z
       .max(NAME_MAX_LENGTH, `최대 ${NAME_MAX_LENGTH}자까지 입력할 수 있어요`)
       .optional(),
     participantId: z.string().optional(),
-    departureLocation: z.string().min(1, "출발지를 선택해주세요"),
+    departureLocation: z.string().min(1),
     departureAddress: z.string().optional(),
     departureLat: z.string().min(1),
     departureLng: z.string().min(1),
@@ -132,7 +132,7 @@ export function useCreateDepartureForm(
         }),
       ]);
 
-      toast.success("출발지가 추가되었어요");
+      toast.success("출발지를 추가했어요");
       returnToOrigin();
     } catch (error) {
       console.error("출발지 추가 실패:", error);
@@ -144,7 +144,7 @@ export function useCreateDepartureForm(
         toast.error(DUPLICATE_DEPARTURE_MESSAGE);
         return;
       }
-      toast.error("출발지를 추가하지 못했어요. 다시 시도해주세요");
+      toast.error("출발지를 추가하지 못했어요");
     }
   });
 

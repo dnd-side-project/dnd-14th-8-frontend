@@ -5,8 +5,7 @@ import { toast } from "@/shared/components/toast";
 
 type Coordinates = [number, number];
 
-const CURRENT_LOCATION_FAILED_MESSAGE =
-  "현 위치를 불러오지 못했어요. 다시 시도해주세요";
+const CURRENT_LOCATION_FAILED_MESSAGE = "현재 위치를 불러오지 못했어요";
 
 const showFailure = () => toast.error(CURRENT_LOCATION_FAILED_MESSAGE);
 
@@ -32,7 +31,7 @@ export function useCurrentLocation() {
 
   const getCurrentLocation = useCallback(() => {
     if (!navigator.geolocation) {
-      toast.error("이 브라우저에서는 현 위치를 불러올 수 없어요");
+      toast.error("이 브라우저에서는 현재 위치를 불러올 수 없어요");
       return;
     }
 
@@ -53,7 +52,7 @@ export function useCurrentLocation() {
         toast.error(
           error.code === error.PERMISSION_DENIED
             ? getLocationPermissionDeniedMessage(navigator.userAgent)
-            : "현재 위치를 찾지 못했어요. 다시 시도해주세요",
+            : "현재 위치를 불러오지 못했어요",
         );
         setLoading(false);
       },

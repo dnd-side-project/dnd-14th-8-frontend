@@ -54,7 +54,7 @@ export function ShareSheetView({
       )}
     >
       <button
-        aria-label="공유 시트 배경 닫기"
+        aria-label="공유하기 닫기"
         className={cn(
           "absolute inset-0 z-0 bg-overlay-neutral-default transition-opacity duration-200 ease-out",
           isOpen ? "opacity-100" : "opacity-0",
@@ -80,7 +80,7 @@ export function ShareSheetView({
             size="sm"
             variant="clear"
             className="ml-auto"
-            aria-label="닫기"
+            aria-label="공유하기 닫기"
             onClick={onClose}
           >
             <Icon type="x_circle" size="md" />

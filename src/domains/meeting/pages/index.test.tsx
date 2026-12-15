@@ -18,7 +18,7 @@ describe("LandingPage", () => {
     expect(markup).toContain("모임을 더 즐겁게, 효율적으로");
     expect(markup).toContain("일정 조율하기");
     expect(markup).toContain("모두가 가능한 시간 찾기");
-    expect(markup).toContain("중간 장소 찾기");
+    expect(markup).toContain("중간지점 찾기");
     expect(markup).toContain("모두가 효율적인 장소 찾기");
   });
 

@@ -8,8 +8,7 @@ const SERVICE_AREA = {
   maxLng: 128.0,
 };
 
-export const OUT_OF_SERVICE_AREA_MESSAGE =
-  "서비스 지역이 아니에요. 다른 곳을 선택해주세요";
+export const OUT_OF_SERVICE_AREA_MESSAGE = "서비스 지역이 아니에요";
 
 export const OUT_OF_SERVICE_AREA_ERROR_CODE = "E427";
 

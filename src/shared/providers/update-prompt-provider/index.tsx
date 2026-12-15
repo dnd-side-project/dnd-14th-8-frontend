@@ -41,7 +41,7 @@ export function UpdatePromptProvider({
       <Modal
         open={open}
         onOpenChange={setOpen}
-        title="업데이트된 버전으로 새로고침할까요?"
+        title="새 버전으로 새로고침할까요?"
         body={"지금 새로고침하면 입력 중인 내용이\n사라질 수 있어요"}
         mainLabel="새로고침"
         onMain={() => {

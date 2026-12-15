@@ -23,7 +23,7 @@ const root =
   landing.match(/<div id="root">([\s\S]*?)<\/div>\s*<script/)?.[1] ?? "";
 // 앱 전체 트리를 그리므로 <main>은 #root 안쪽 깊이 있다(src/prerender/landing.tsx).
 expect(root.includes("<main"), "landing.html의 #root에 랜딩(<main>)이 없다.");
-for (const text of ["일정 조율하기", "중간 장소 찾기"]) {
+for (const text of ["일정 조율하기", "중간지점 찾기"]) {
   expect(root.includes(text), `landing.html에 "${text}"가 없다.`);
 }
 

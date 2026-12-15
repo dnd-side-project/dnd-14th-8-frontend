@@ -94,10 +94,10 @@ export function ScheduleEditDatesPage() {
             queryKey: ["meeting", "schedules", meetingId],
           });
           navigate("..");
-          toast.success("시간표가 수정되었어요");
+          toast.success("시간표를 수정했어요");
         },
         onError: () => {
-          toast.error("시간표를 수정하지 못했어요. 다시 시도해주세요");
+          toast.error("시간표를 수정하지 못했어요");
         },
       },
     );
@@ -198,7 +198,7 @@ export function ScheduleEditDatesPage() {
 
             <div className="mx-auto w-full max-w-[335px]">
               <h2 className="textStyle_body3 mb-3 text-fg-neutral-stronger">
-                시간범위
+                시간
               </h2>
               <div className="flex items-center gap-[6px]">
                 <Dropdown
@@ -257,7 +257,7 @@ export function ScheduleEditDatesPage() {
             className="shrink-0 pr-[max(16px,env(safe-area-inset-right))] pl-[max(16px,env(safe-area-inset-left))]"
             supportingItem={
               <p className="textStyle_body4 text-center text-fg-neutral-subtle">
-                최대 30일, 0 ~ 24시까지 선택 가능해요
+                최대 30일, 0 ~ 24시까지 선택할 수 있어요
               </p>
             }
             main={
@@ -268,7 +268,7 @@ export function ScheduleEditDatesPage() {
                 disabled={!isDirty || isPending || selectedDates.length === 0}
                 onClick={handleSave}
               >
-                {isPending ? "저장 중..." : "저장하기"}
+                {isPending ? "수정하는 중" : "완료"}
               </Button>
             }
           />
@@ -278,8 +278,8 @@ export function ScheduleEditDatesPage() {
       <Modal
         open={isExitModalOpen}
         onOpenChange={setIsExitModalOpen}
-        title="저장하지 않고 나가시겠어요?"
-        body="입력하신 내용이 모두 사라져요"
+        title="저장하지 않고 나갈까요?"
+        body="입력한 내용이 모두 사라져요"
         mainLabel="나가기"
         onMain={() => {
           setIsExitModalOpen(false);
@@ -293,10 +293,8 @@ export function ScheduleEditDatesPage() {
         open={isConfirmModalOpen}
         onOpenChange={setIsConfirmModalOpen}
         title="시간표를 수정할까요?"
-        body={
-          "기존에 등록된 일정 중 변경된 범위에\n포함되지 않는 시간은 자동으로 삭제돼요"
-        }
-        mainLabel="수정하기"
+        body={"시간표에서 뺀 날짜와 시간에\n참여자가 추가한 일정은 사라져요"}
+        mainLabel="수정"
         onMain={() => {
           setIsConfirmModalOpen(false);
           requestUpdate();

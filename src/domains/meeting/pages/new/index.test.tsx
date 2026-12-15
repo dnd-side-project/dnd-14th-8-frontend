@@ -16,6 +16,6 @@ describe("NewMeetingPage", () => {
       </QueryClientProvider>,
     );
     expect(markup).not.toContain('aria-pressed="true"');
-    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>.*모임 생성하기/);
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>.*모임 만들기/);
   });
 });

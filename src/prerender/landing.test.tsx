@@ -10,7 +10,7 @@ describe("renderLandingHtml", () => {
     expect(html.startsWith("<link")).toBe(false);
     expect(html).toContain("<main");
     expect(html).toContain("일정 조율하기");
-    expect(html).toContain("중간 장소 찾기");
+    expect(html).toContain("중간지점 찾기");
     expect([...html.matchAll(/<img[^>]*\ssrc="([^"]+)"/g)]).toHaveLength(2);
   });
 });

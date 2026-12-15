@@ -11,5 +11,5 @@ export function getSelectableParticipantCountMin(joinedCount: number) {
 export function getParticipantCountHelperText(joinedCount: number) {
   const min = getSelectableParticipantCountMin(joinedCount);
   const from = joinedCount > PARTICIPANT_COUNT_MIN ? `지금 참여한 ${min}` : min;
-  return `${from}명부터 ${PARTICIPANT_COUNT_MAX}명까지 고를 수 있어요`;
+  return `${from}명부터 ${PARTICIPANT_COUNT_MAX}명까지 선택할 수 있어요`;
 }
