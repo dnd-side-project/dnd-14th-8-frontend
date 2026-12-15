@@ -51,14 +51,14 @@ describe("getScheduleMainAction", () => {
       tab: "optimal",
       hasExistingVote: true,
       permissions: confirmedHost,
-      expected: { type: "move", label: "중간지점 결과 보러 가기" },
+      expected: { type: "move", label: "중간지점 찾으러 가기" },
     },
     {
       case: "확정된 뒤 참여자도 시간표 탭에서 장소로 간다",
       tab: "vote",
       hasExistingVote: true,
       permissions: confirmedParticipant,
-      expected: { type: "move", label: "중간지점 결과 보러 가기" },
+      expected: { type: "move", label: "중간지점 찾으러 가기" },
     },
   ] as const)("$case", ({ tab, hasExistingVote, permissions, expected }) => {
     expect(
