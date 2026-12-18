@@ -1449,6 +1449,51 @@ describe("추천역을 받지 못했을 때(T3)", () => {
     }
   });
 
+  it("오프라인 실패 화면에서 연결이 돌아와 응답을 기다리는 동안에도 실패 화면과 아래 버튼을 둔다", async () => {
+    onlineManager.setOnline(false);
+    let answer: (value: AxiosResponse) => void = () => undefined;
+    vi.mocked(getMidpointRecommendations).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    try {
+      renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+      await elapse(0);
+      expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    } finally {
+      await act(async () => {
+        onlineManager.setOnline(true);
+      });
+    }
+    await elapse(100);
+
+    // 연결이 돌아와 요청이 나갔지만 응답은 아직이다.
+    expect(getMidpointRecommendations).toHaveBeenCalled();
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    for (const title of SHORTAGE_TITLES) {
+      expect(screen.queryByText(title)).toBeNull();
+    }
+
+    // 응답이 오면 결과로 바뀐다.
+    answer(
+      okResponse({
+        centerPoint: STATION,
+        departureTime: null,
+        registeredCount: 2,
+        totalCount: 2,
+        recommendations: [station({})],
+      }),
+    );
+    await elapse(0);
+    expect(
+      screen.getByRole("heading", { name: "최적의 중간지점이에요!" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(FAILURE_TITLE)).toBeNull();
+  });
+
   it("다시 불러오기를 누르면 10초를 기다리지 않고 요청하고, 받는 동안 버튼은 불러오는 중이다", async () => {
     vi.mocked(getMidpointRecommendations).mockRejectedValue(
       apiError(500, "E500"),

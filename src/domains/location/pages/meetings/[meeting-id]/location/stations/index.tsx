@@ -453,9 +453,26 @@ export function LocationMainPage() {
    * 지운다. 그래서 오류가 한 번이라도 있었는지(errorUpdateCount)로 보고, 다시 조회하는 동안에도 실패 화면을 둔다.
    * 그러지 않으면 10초마다 시트와 아래 버튼이 1초쯤 사라졌다(2026-11-25 측정).
    */
-  const hasMidpointFailed =
+  const isMidpointFailing =
     midpoint === undefined &&
     (midpointErrorUpdateCount > 0 || midpointFetchStatus === "paused");
+  /**
+   * 실패 화면을 보여 준 모임이다. 추천을 받을 때까지 실패 화면을 둔다.
+   * 오프라인으로 처음 열면 오류 없이 멈춰(paused) 실패 화면이 나오는데, 연결이 돌아와 요청이 나가면
+   * 위 조건이 풀려 응답이 올 때까지 시트와 아래 버튼이 사라졌다(PR #304 리뷰).
+   * 모임 id로 기억해 다른 모임으로 넘어가지 않게 하고, 추천을 받으면 지운다.
+   */
+  const [failedMidpointMeetingId, setFailedMidpointMeetingId] = useState<
+    string | null
+  >(null);
+  if (isMidpointFailing && failedMidpointMeetingId !== meetingId) {
+    setFailedMidpointMeetingId(meetingId);
+  } else if (midpoint !== undefined && failedMidpointMeetingId !== null) {
+    setFailedMidpointMeetingId(null);
+  }
+  const hasMidpointFailed =
+    isMidpointFailing ||
+    (midpoint === undefined && failedMidpointMeetingId === meetingId);
   /** 추천을 처음 불러오는 중이면 true다. 실패한 뒤 다시 조회하는 동안은 false다. */
   const isMidpointFirstLoading = isMidpointLoading && !hasMidpointFailed;
   /** "다시 불러오기"를 누른 뒤 응답을 기다리는 동안 true다. 자동 조회 때는 버튼을 그대로 둔다. */
