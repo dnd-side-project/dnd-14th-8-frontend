@@ -1,6 +1,7 @@
 import { ActionArea, Button } from "@moyeorak/design-system";
 import {
   Fragment,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -343,6 +344,70 @@ function SelectedPlacePin({
   );
 }
 
+/** 빈 화면이 놓인 시트 본문의 높이. 그림, 글, 버튼 묶음의 최소 높이를 남은 공간에 맞출 때 쓴다. */
+const SHEET_BODY_HEIGHT_VARIABLE = "--sheet-body-height";
+
+/**
+ * 장소를 고르기 전 시트의 빈 화면(출발지 부족, 역을 찾지 못함, 불러오지 못함).
+ * 세 화면이 바뀌어도 그림과 제목이 같은 높이에 오게 한다(작성자 결정, 2026-12-18).
+ * 가운데 정렬만 하면 참여자 줄, 설명 줄 수, 버튼 유무에 따라 그림 위치가 375 x 812에서 최대 46px 달랐다.
+ * - 참여자 줄 자리(30px)는 줄이 없는 화면에도 같은 높이로 비워 둔다.
+ * - 그림 자리는 더 큰 그림(122px) 높이로 고정한다. 찾지 못함 그림은 117px라 그대로 두면 제목이 5px 위로 갔다.
+ * - 그림, 글, 버튼 묶음은 가장 큰 경우(그림, 제목, 설명 한 줄, 버튼, 262px)를 최소 높이로 잡고 그 안에서 위에 붙인다.
+ *   다만 시트에 남은 공간이 그보다 작으면 남은 공간까지만 잡는다. 그러지 않으면 주소창이 있는 작은 화면(375 x 547)에서
+ *   빈 자리 때문에 시트가 더 스크롤됐다. 그때는 세 화면 모두 그림이 참여자 줄 바로 아래에서 시작한다.
+ *   남은 공간을 CSS 퍼센트로 잡으면 WebKit이 계산하지 않아서, 시트 본문 높이를 재서 변수로 넘긴다.
+ */
+function MidpointSheetPlaceholder({
+  participantCount,
+  graphic,
+  ...content
+}: {
+  participantCount?: ReactNode;
+  graphic: ReactNode;
+  title: ReactNode;
+  description: ReactNode;
+  action?: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  // 시트를 끌어 높이가 바뀌어도 따라가게 한다.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const sheetBody = element?.parentElement;
+    if (!element || !sheetBody) return;
+
+    const update = () =>
+      element.style.setProperty(
+        SHEET_BODY_HEIGHT_VARIABLE,
+        `${sheetBody.clientHeight}px`,
+      );
+
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(sheetBody);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className="flex min-h-full flex-col px-5 pb-[calc(var(--fixed-bottom-area-height,0px)+28px)]"
+    >
+      <div className="min-h-[30px]">{participantCount}</div>
+      <PlaceholderContent
+        {...content}
+        graphic={<div className="h-[122px]">{graphic}</div>}
+        // 남은 공간 = 시트 본문 높이 - 참여자 줄 자리 - 아래 여백(위 pb와 같은 식)
+        contentClassName="min-h-[min(262px,calc(var(--sheet-body-height,262px)_-_30px_-_var(--fixed-bottom-area-height,0px)_-_28px))]"
+      />
+    </div>
+  );
+}
+
 export function LocationMainPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -374,11 +439,52 @@ export function LocationMainPage() {
   const {
     data: midpoint,
     isLoading: isMidpointLoading,
-    isPending: isMidpointPending,
+    errorUpdateCount: midpointErrorUpdateCount,
+    fetchStatus: midpointFetchStatus,
+    refetch: refetchMidpoint,
   } = useGetMidpointRecommendations({
     meetingId,
     ...LOCATION_MIDPOINT_RESULT_LIVE_QUERY_OPTIONS,
   });
+  /**
+   * 추천을 한 번도 받지 못한 채 요청이 실패했거나(서버 오류, 한도 초과, 끊김) 오프라인이라 멈췄으면 true다.
+   * 출발지 부족(E425)과 역 없음(E417, E429)은 실패가 아니라 결과로 받으므로 이때는 false다.
+   * 받은 데이터가 없으면 TanStack Query는 다시 조회할 때 상태를 처음 불러오는 중(pending)으로 되돌리고 error도
+   * 지운다. 그래서 오류가 한 번이라도 있었는지(errorUpdateCount)로 보고, 다시 조회하는 동안에도 실패 화면을 둔다.
+   * 그러지 않으면 10초마다 시트와 아래 버튼이 1초쯤 사라졌다(2026-11-25 측정).
+   */
+  const isMidpointFailing =
+    midpoint === undefined &&
+    (midpointErrorUpdateCount > 0 || midpointFetchStatus === "paused");
+  /**
+   * 실패 화면을 보여 준 모임이다. 추천을 받을 때까지 실패 화면을 둔다.
+   * 오프라인으로 처음 열면 오류 없이 멈춰(paused) 실패 화면이 나오는데, 연결이 돌아와 요청이 나가면
+   * 위 조건이 풀려 응답이 올 때까지 시트와 아래 버튼이 사라졌다(PR #304 리뷰).
+   * 모임 id로 기억해 다른 모임으로 넘어가지 않게 하고, 추천을 받으면 지운다.
+   */
+  const [failedMidpointMeetingId, setFailedMidpointMeetingId] = useState<
+    string | null
+  >(null);
+  if (isMidpointFailing && failedMidpointMeetingId !== meetingId) {
+    setFailedMidpointMeetingId(meetingId);
+  } else if (midpoint !== undefined && failedMidpointMeetingId !== null) {
+    setFailedMidpointMeetingId(null);
+  }
+  const hasMidpointFailed =
+    isMidpointFailing ||
+    (midpoint === undefined && failedMidpointMeetingId === meetingId);
+  /** 추천을 처음 불러오는 중이면 true다. 실패한 뒤 다시 조회하는 동안은 false다. */
+  const isMidpointFirstLoading = isMidpointLoading && !hasMidpointFailed;
+  /** "다시 불러오기"를 누른 뒤 응답을 기다리는 동안 true다. 자동 조회 때는 버튼을 그대로 둔다. */
+  const [isRetryingMidpoint, setIsRetryingMidpoint] = useState(false);
+  const handleMidpointRetry = async () => {
+    setIsRetryingMidpoint(true);
+    try {
+      await refetchMidpoint();
+    } finally {
+      setIsRetryingMidpoint(false);
+    }
+  };
 
   const recommendations = midpoint?.recommendations ?? EMPTY_RECOMMENDATIONS;
   const stationId = Number(searchParams.get(LOCATION_QUERY_PARAMS.stationId));
@@ -470,11 +576,12 @@ export function LocationMainPage() {
    * place_id는 고른 상태를 보여 줄 수 있을 때만 주소에 둔다. 추천을 받은 뒤 주변 살펴보기 탭이 아니거나
    * (추천역이 없어 탭이 없을 때 포함), 찾은 장소에 없으면(옛 백엔드 번호, 검색 오류 등) replace로 지워
    * 목록으로 연다. 찾은 장소에 없을 때만 토스트로 알린다(#271). 추천역이 없는 화면은 그 화면이 이유를 보여 준다.
-   * 추천을 아직 한 번도 받지 못했으면(isPending) 지우지 않는다. 오프라인이면 첫 조회가 멈춰 isLoading은
-   * false지만 결과가 없어서, 지우면 연결이 돌아와도 고른 장소로 돌아가지 못한다(CodeRabbit 지적, PR #272).
+   * 추천을 아직 한 번도 받지 못했으면 지우지 않는다. 오프라인이라 첫 조회가 멈췄을 때(CodeRabbit 지적, PR #272)와
+   * 첫 조회가 실패했을 때 모두 결과가 없어서, 지우면 다시 받아도 고른 장소로 돌아가지 못한다. 실패한 쿼리는
+   * isPending이 false라 결과(midpoint)가 있는지로 본다.
    */
   useEffect(() => {
-    if (placeIdParam === null || isMidpointPending) return;
+    if (placeIdParam === null || midpoint === undefined) return;
     if (selectedPlaceId !== null) {
       if (!nearbyPlaces || isNearbyPlaceholder) return;
       if (nearbyPlaces.some((place) => place.id === selectedPlaceId)) return;
@@ -486,7 +593,7 @@ export function LocationMainPage() {
     next.delete(LOCATION_QUERY_PARAMS.placeId);
     setSearchParams(next, { replace: true });
   }, [
-    isMidpointPending,
+    midpoint,
     isNearbyPlaceholder,
     nearbyPlaces,
     placeIdParam,
@@ -501,7 +608,7 @@ export function LocationMainPage() {
    * 링크로 고른 상태를 열면 추천을 받기 전부터 peek로 열어, half로 열었다가 줄어들지 않게 한다.
    */
   const isOpeningPlaceLink =
-    isMidpointLoading &&
+    isMidpointFirstLoading &&
     resultTab === RESULT_TAB_VALUES.nearby &&
     placeIdParam !== null;
   /** 고른 장소 카드 영역의 높이(아래 selectedSheetContentHeight 효과가 잰다). 시트 peek을 여기에 맞춘다. */
@@ -730,8 +837,11 @@ export function LocationMainPage() {
    * myInfo가 오기 전에는 hasMyDeparture가 false라, 이미 등록한 사람에게도
    * "출발지 추가하기"가 잠깐 떴다가 "출발지 관리하기"로 바뀐다. 문구와 하단
    * 버튼이 둘 다 이 값에 기대므로 midpoint와 함께 기다렸다가 한 번에 그린다.
+   * 실패 화면을 이미 보여 주고 있으면 myInfo를 기다리지 않는다. 오프라인으로 열어 myInfo 없이
+   * 실패 화면과 아래 버튼을 보여 준 뒤 연결이 돌아오면, myInfo를 받는 동안 둘 다 사라졌다(PR #304 리뷰).
    */
-  const isContentLoading = isMidpointLoading || isMyInfoLoading;
+  const isContentLoading =
+    isMidpointFirstLoading || (isMyInfoLoading && !hasMidpointFailed);
   const hasRecommendations = recommendations.length > 0;
   // 점일 때 사람 이름은 참여자 목록에서 본다. 추천이 없으면 참여자 목록이 없으므로 이름표로 둔다.
   const shownPinShape: PinShape = hasRecommendations ? pinShape : "label";
@@ -1076,23 +1186,49 @@ export function LocationMainPage() {
               </>
             )}
           </div>
-        ) : midpoint?.noNearbyStations ? (
-          <div className="flex min-h-full flex-col px-5 pb-[calc(var(--fixed-bottom-area-height,0px)+28px)]">
-            <PlaceholderContent
-              graphic={<EmptyNotFoundCharacter />}
-              title="중간지점을 찾지 못했어요"
-              description="출발지들이 서로 너무 멀리 떨어져 있어요. 출발지를 다시 확인해주세요"
-            />
-          </div>
+        ) : midpoint?.noNearbyStations || midpoint?.noReachableStations ? (
+          // 근처에 역이 없을 때(E417)와 대중교통으로 갈 수 있는 역이 없을 때(E429)는 한 화면으로 보여 준다(작성자 결정, 2026-12-18).
+          // 두 경우 모두 다시 요청해도 결과가 같고 사용자가 할 일(출발지 확인)도 같다. 설명은 두 경우에 모두 맞는 말로 쓴다.
+          <MidpointSheetPlaceholder
+            graphic={<EmptyNotFoundCharacter />}
+            title="중간지점을 찾지 못했어요"
+            description={
+              // 이유와 할 일을 두 줄로 나눈다(작성자 결정). 한 줄로 두면 375px에서 낱말 중간에서 줄이 바뀌었다.
+              <>
+                중간에서 만날 수 있는 역이 없어요
+                <br />
+                출발지를 다시 확인해주세요
+              </>
+            }
+          />
+        ) : hasMidpointFailed ? (
+          // 요청이 실패한 화면. 출발지 목록도 실패했을 수 있어 "참여자 n/m"은 보여 주지 않는다(0/0으로 틀리게 나왔다).
+          // 아래 버튼은 그대로 둬서 실패해도 출발지를 고칠 수 있다.
+          <MidpointSheetPlaceholder
+            graphic={<EmptyNotYetCharacter />}
+            title="중간지점을 불러오지 못했어요"
+            description="잠시 후 다시 시도해주세요"
+            action={
+              <Button
+                variant="outline"
+                size="md"
+                type="button"
+                disabled={isRetryingMidpoint}
+                onClick={handleMidpointRetry}
+              >
+                {isRetryingMidpoint ? "불러오는 중" : "다시 불러오기"}
+              </Button>
+            }
+          />
         ) : (
-          <div className="flex min-h-full flex-col px-5 pb-[calc(var(--fixed-bottom-area-height,0px)+28px)]">
-            <ParticipantCount count={registeredCount} total={totalCount} />
-            <PlaceholderContent
-              graphic={<EmptyNotYetCharacter />}
-              title={insufficientDepartureCopy.title}
-              description={insufficientDepartureCopy.description}
-            />
-          </div>
+          <MidpointSheetPlaceholder
+            participantCount={
+              <ParticipantCount count={registeredCount} total={totalCount} />
+            }
+            graphic={<EmptyNotYetCharacter />}
+            title={insufficientDepartureCopy.title}
+            description={insufficientDepartureCopy.description}
+          />
         )}
       </BottomSheet>
 
