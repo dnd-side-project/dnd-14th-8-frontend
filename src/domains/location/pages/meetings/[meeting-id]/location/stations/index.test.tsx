@@ -12,6 +12,12 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import {
+  AxiosError,
+  AxiosHeaders,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from "axios";
 import { type ReactNode, useState } from "react";
 import {
   MemoryRouter,
@@ -24,6 +30,10 @@ import {
   useNavigationType,
 } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  getDepartures,
+  getMidpointRecommendations,
+} from "@/domains/location/apis/location-api";
 import { getDeparturesQueryKey } from "@/domains/location/hooks/use-get-departures";
 import { getMidpointRecommendationsQueryKey } from "@/domains/location/hooks/use-get-midpoint-recommendations";
 import type { MapPageOutletContext } from "@/domains/location/pages/meetings/[meeting-id]/location";
@@ -40,6 +50,7 @@ import {
   getPinFitPadding,
 } from "@/domains/location/utils/map-viewport";
 import { searchNearbyPlaces } from "@/domains/location/utils/search-nearby-places";
+import { getMyParticipant } from "@/domains/meeting/apis/participant-api";
 import { getMyParticipantQueryKey } from "@/domains/schedule/hooks/use-get-my-participant";
 import { toast } from "@/shared/components/toast";
 import { ShareSheetContext } from "@/shared/providers/share-sheet-provider";
@@ -52,6 +63,24 @@ vi.mock("@/domains/location/utils/search-nearby-places", () => ({
 // 참여자 카드의 시/구/동은 카카오 지도 SDK로 찾는다. 각 테스트가 돌려줄 값을 정한다.
 vi.mock("@/domains/location/utils/find-region-by-coords", () => ({
   findRegionByCoords: vi.fn(),
+}));
+
+// 백엔드 대역. 미리 넣어 둔 응답이 30초 안에는 다시 부르지 않으므로 대부분의 테스트는 이 함수를 부르지 않는다.
+// 10초 자동 조회나 첫 조회를 보는 테스트만 응답을 정한다.
+vi.mock("@/domains/location/apis/location-api", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/domains/location/apis/location-api")
+  >()),
+  getDepartures: vi.fn(),
+  getMidpointRecommendations: vi.fn(),
+}));
+
+// 내 참여자 정보도 대역이다. 대부분의 테스트는 응답을 미리 넣어 두어 부르지 않는다.
+vi.mock("@/domains/meeting/apis/participant-api", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/domains/meeting/apis/participant-api")
+  >()),
+  getMyParticipant: vi.fn(),
 }));
 
 // 지도 SDK 없이 핀을 문서에 그린다. 누를 수 있는 핀은 버튼이고, 쌓는 순서는 data-z, 좌표에 맞출 자리는 data-anchor로 남긴다.
@@ -194,6 +223,8 @@ function renderResult({
   mapInst = null,
   prefillMidpoint = true,
   routes = [],
+  departures = DEPARTURES,
+  prefillMyInfo = true,
 }: {
   path: string;
   /** 있으면 기록에서 path 다음(앞으로 가기)에 둔다. */
@@ -203,15 +234,20 @@ function renderResult({
   prefillMidpoint?: boolean;
   /** 첫째 추천역의 참여자별 경로. 있으면 참여자 카드를 그린다. */
   routes?: RouteDto[];
+  /** 미리 넣어 둘 출발지 목록. null이면 넣지 않는다(목록 첫 조회가 끝나지 않은 상태). */
+  departures?: LocationVote[] | null;
+  /** false면 내 참여자 정보를 미리 넣지 않는다(첫 조회가 아직 끝나지 않은 상태). */
+  prefillMyInfo?: boolean;
 }) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   // 백엔드 응답은 미리 넣어 둔다(30초 동안 다시 부르지 않음). 주변 장소는 매번 searchNearbyPlaces를 부른다.
-  queryClient.setQueryData(
-    getDeparturesQueryKey({ meetingId: "m1" }),
-    DEPARTURES,
-  );
+  if (departures)
+    queryClient.setQueryData(
+      getDeparturesQueryKey({ meetingId: "m1" }),
+      departures,
+    );
   if (prefillMidpoint)
     queryClient.setQueryData(
       getMidpointRecommendationsQueryKey({ meetingId: "m1" }),
@@ -231,13 +267,14 @@ function renderResult({
         ],
       },
     );
-  queryClient.setQueryData(
-    getMyParticipantQueryKey({
-      localStorageKey: getGuestId(),
-      meetingId: "m1",
-    }),
-    { participantId: 1, name: "락이", locationVoteId: 11, isHost: true },
-  );
+  if (prefillMyInfo)
+    queryClient.setQueryData(
+      getMyParticipantQueryKey({
+        localStorageKey: getGuestId(),
+        meetingId: "m1",
+      }),
+      { participantId: 1, name: "락이", locationVoteId: 11, isHost: true },
+    );
 
   return render(
     <QueryClientProvider client={queryClient}>
@@ -290,6 +327,16 @@ function selectedPin() {
 beforeEach(() => {
   vi.mocked(searchNearbyPlaces).mockResolvedValue(PLACES);
   vi.mocked(findRegionByCoords).mockResolvedValue(null);
+  // 따로 정하지 않으면 백엔드는 답하지 않는다(요청이 끝나지 않음).
+  vi.mocked(getMidpointRecommendations).mockImplementation(
+    () => new Promise(() => undefined),
+  );
+  vi.mocked(getDepartures).mockImplementation(
+    () => new Promise(() => undefined),
+  );
+  vi.mocked(getMyParticipant).mockImplementation(
+    () => new Promise(() => undefined),
+  );
 });
 
 afterEach(() => {
@@ -1358,5 +1405,383 @@ describe("참여자 카드의 출발지는 시/구/동으로", () => {
     if (!card) throw new Error("참여자 카드 없음");
     expect(within(card).queryByText("강남역 2호선")).toBeNull();
     expect(card.querySelector('[aria-hidden="true"].invisible')).toBeTruthy();
+  });
+});
+
+/** 백엔드 오류 응답. 코드와 상태는 백엔드 dev a9278ea의 ErrorCode를 따른다. */
+function apiError(status: number, code: string, data?: unknown) {
+  const config = {
+    headers: new AxiosHeaders(),
+  } as InternalAxiosRequestConfig;
+  const response = {
+    status,
+    statusText: "",
+    headers: {},
+    config,
+    data: { code, message: code, data },
+  } as AxiosResponse;
+  return new AxiosError("Request failed", undefined, config, null, response);
+}
+
+/** 응답 없이 끊긴 요청(axios의 Network Error). */
+function networkError() {
+  return new AxiosError("Network Error", AxiosError.ERR_NETWORK);
+}
+
+/** 오류 대신 받는 성공 응답. API 함수는 axios 응답을 돌려준다. */
+function okResponse<T>(data: T) {
+  return { data: { code: "S200", message: "", data } } as AxiosResponse;
+}
+
+const ROUTES_PATH = "/meetings/m1/location/stations";
+const FAILURE_TITLE = "중간지점을 불러오지 못했어요";
+const FAILURE_DESCRIPTION = "잠시 후 다시 시도해주세요";
+const RETRY_LABEL = "다시 불러오기";
+/** 역을 찾지 못한 화면(E417, E429)의 설명. 이유와 할 일을 두 줄로 보여 준다. */
+const NOT_FOUND_DESCRIPTION_HTML =
+  "중간에서 만날 수 있는 역이 없어요<br>출발지를 다시 확인해주세요";
+const SHORTAGE_TITLES = [
+  "출발지가 하나 더 필요해요",
+  "두 명 이상의 출발지가 필요해요",
+];
+
+/** 가짜 시계를 ms만큼 돌리고, 그동안 끝난 요청의 결과를 화면에 반영한다. */
+async function elapse(ms: number) {
+  await act(() => vi.advanceTimersByTimeAsync(ms));
+}
+
+describe("추천역을 받지 못했을 때(T3)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["E500(서버 오류)", () => apiError(500, "E500")],
+    ["E418(외부 API 실패)", () => apiError(500, "E418")],
+    ["E431(재계산 한도 초과)", () => apiError(429, "E431")],
+    ["네트워크 끊김", networkError],
+  ])("출발지가 충분한데 처음 조회가 %s로 실패하면 출발지가 부족하다고 하지 않는다", async (_name, makeError) => {
+    vi.mocked(getMidpointRecommendations).mockRejectedValue(makeError());
+
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+    // 다시 요청하는 1초까지 기다린다.
+    await elapse(1_500);
+
+    expect(getMidpointRecommendations).toHaveBeenCalled();
+    // 아래 버튼은 그대로 있다(불러오는 중이 아니다).
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    for (const title of SHORTAGE_TITLES) {
+      expect(screen.queryByText(title)).toBeNull();
+    }
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    expect(screen.getByText(FAILURE_DESCRIPTION)).toBeTruthy();
+    expect(screen.getByRole("button", { name: RETRY_LABEL })).toBeTruthy();
+    expect(screen.queryByText("참여자")).toBeNull();
+  });
+
+  it("E429(갈 수 있는 역 없음)도 출발지가 부족하다고 하지 않는다", async () => {
+    vi.mocked(getMidpointRecommendations).mockRejectedValue(
+      apiError(422, "E429"),
+    );
+
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+    await elapse(1_500);
+
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    for (const title of SHORTAGE_TITLES) {
+      expect(screen.queryByText(title)).toBeNull();
+    }
+    // 다시 요청해도 같으므로 실패 화면이 아니라 찾지 못한 화면이다.
+    expect(screen.getByText("중간지점을 찾지 못했어요")).toBeTruthy();
+    // 이유와 할 일을 두 줄로 보여 준다. E417과 같은 화면이다.
+    expect(
+      screen.getByText(/중간에서 만날 수 있는 역이 없어요/).innerHTML,
+    ).toBe(NOT_FOUND_DESCRIPTION_HTML);
+    expect(screen.queryByRole("button", { name: RETRY_LABEL })).toBeNull();
+    expect(getMidpointRecommendations).toHaveBeenCalledTimes(1);
+  });
+
+  it("추천역과 출발지 목록이 모두 실패해도 출발지가 없다고 하거나 참여자 0/0을 보여 주지 않는다", async () => {
+    vi.mocked(getMidpointRecommendations).mockRejectedValue(
+      apiError(500, "E500"),
+    );
+    vi.mocked(getDepartures).mockRejectedValue(apiError(500, "E500"));
+
+    renderResult({
+      path: ROUTES_PATH,
+      prefillMidpoint: false,
+      departures: null,
+    });
+    await elapse(1_500);
+
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    for (const title of SHORTAGE_TITLES) {
+      expect(screen.queryByText(title)).toBeNull();
+    }
+    expect(screen.queryByText("참여자")).toBeNull();
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+  });
+
+  it("오프라인이라 첫 조회가 멈춰 있으면 출발지가 부족하다고 하지 않고 실패 화면을 보여 준다", async () => {
+    onlineManager.setOnline(false);
+    try {
+      renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+      await elapse(0);
+
+      expect(getMidpointRecommendations).not.toHaveBeenCalled();
+      for (const title of SHORTAGE_TITLES) {
+        expect(screen.queryByText(title)).toBeNull();
+      }
+      expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+      expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("오프라인 실패 화면에서 연결이 돌아와 응답을 기다리는 동안에도 실패 화면과 아래 버튼을 둔다", async () => {
+    onlineManager.setOnline(false);
+    let answer: (value: AxiosResponse) => void = () => undefined;
+    vi.mocked(getMidpointRecommendations).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    try {
+      renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+      await elapse(0);
+      expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    } finally {
+      await act(async () => {
+        onlineManager.setOnline(true);
+      });
+    }
+    await elapse(100);
+
+    // 연결이 돌아와 요청이 나갔지만 응답은 아직이다.
+    expect(getMidpointRecommendations).toHaveBeenCalled();
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    for (const title of SHORTAGE_TITLES) {
+      expect(screen.queryByText(title)).toBeNull();
+    }
+
+    // 응답이 오면 결과로 바뀐다.
+    answer(
+      okResponse({
+        centerPoint: STATION,
+        departureTime: null,
+        registeredCount: 2,
+        totalCount: 2,
+        recommendations: [station({})],
+      }),
+    );
+    await elapse(0);
+    expect(
+      screen.getByRole("heading", { name: "최적의 중간지점이에요!" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(FAILURE_TITLE)).toBeNull();
+  });
+
+  it("내 참여자 정보도 아직 없을 때 연결이 돌아와 두 응답을 기다리는 동안에도 실패 화면과 아래 버튼을 둔다", async () => {
+    onlineManager.setOnline(false);
+    try {
+      renderResult({
+        path: ROUTES_PATH,
+        prefillMidpoint: false,
+        prefillMyInfo: false,
+      });
+      await elapse(0);
+      expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    } finally {
+      await act(async () => {
+        onlineManager.setOnline(true);
+      });
+    }
+    await elapse(100);
+
+    // 연결이 돌아와 두 요청이 나갔지만 응답은 둘 다 아직이다.
+    expect(getMidpointRecommendations).toHaveBeenCalled();
+    expect(getMyParticipant).toHaveBeenCalled();
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+  });
+
+  it("다시 불러오기를 누르면 10초를 기다리지 않고 요청하고, 받는 동안 버튼은 불러오는 중이다", async () => {
+    vi.mocked(getMidpointRecommendations).mockRejectedValue(
+      apiError(500, "E500"),
+    );
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+    await elapse(1_500);
+    const callsBefore = vi.mocked(getMidpointRecommendations).mock.calls.length;
+
+    let answer: (value: AxiosResponse) => void = () => undefined;
+    vi.mocked(getMidpointRecommendations).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: RETRY_LABEL }));
+    await elapse(0);
+
+    expect(getMidpointRecommendations).toHaveBeenCalledTimes(callsBefore + 1);
+    const pressed = screen.getByRole("button", { name: "불러오는 중" });
+    expect(pressed.hasAttribute("disabled")).toBe(true);
+    // 누른 뒤에도 실패 화면과 아래 버튼은 그대로다.
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+
+    answer(
+      okResponse({
+        centerPoint: STATION,
+        departureTime: null,
+        registeredCount: 2,
+        totalCount: 2,
+        recommendations: [station({})],
+      }),
+    );
+    await elapse(0);
+
+    expect(
+      screen.getByRole("heading", { name: "최적의 중간지점이에요!" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(FAILURE_TITLE)).toBeNull();
+  });
+
+  it("E431이면 10초 자동 조회를 멈추고, 다시 불러오기를 누를 때만 요청한다", async () => {
+    vi.mocked(getMidpointRecommendations).mockRejectedValue(
+      apiError(429, "E431"),
+    );
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+    await elapse(1_500);
+    expect(getMidpointRecommendations).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+
+    await elapse(35_000);
+    expect(getMidpointRecommendations).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: RETRY_LABEL }));
+    await elapse(0);
+    expect(getMidpointRecommendations).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+  });
+
+  it("실패한 뒤 10초 자동 조회를 기다리는 동안 시트와 아래 버튼이 사라지지 않는다", async () => {
+    vi.mocked(getMidpointRecommendations).mockRejectedValue(
+      apiError(500, "E500"),
+    );
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+    await elapse(1_500);
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    const callsBefore = vi.mocked(getMidpointRecommendations).mock.calls.length;
+
+    // 다음 자동 조회는 응답이 오지 않은 채 머문다.
+    vi.mocked(getMidpointRecommendations).mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    await elapse(10_000);
+
+    expect(getMidpointRecommendations).toHaveBeenCalledTimes(callsBefore + 1);
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    // 자동 조회 때는 버튼 글자를 바꾸지 않는다.
+    expect(screen.getByRole("button", { name: RETRY_LABEL })).toBeTruthy();
+  });
+
+  it("장소 링크로 열었는데 처음 조회가 실패하면 place_id를 지우지 않고, 다시 받으면 그 장소를 연다", async () => {
+    vi.mocked(getMidpointRecommendations).mockRejectedValue(
+      apiError(500, "E500"),
+    );
+    renderResult({
+      path: `${LIST_PATH}&place_id=9001`,
+      prefillMidpoint: false,
+    });
+    await elapse(1_500);
+
+    expect(currentUrl().searchParams.get("place_id")).toBe("9001");
+
+    vi.mocked(getMidpointRecommendations).mockResolvedValue(
+      okResponse({
+        centerPoint: STATION,
+        departureTime: null,
+        registeredCount: 2,
+        totalCount: 2,
+        recommendations: [station({})],
+      }),
+    );
+    await elapse(10_000);
+
+    expect(await screen.findByText("카카오맵에서 보기")).toBeTruthy();
+    expect(currentUrl().searchParams.get("place_id")).toBe("9001");
+  });
+
+  describe("지금과 같아야 하는 경우", () => {
+    it("진짜로 출발지가 하나뿐이면(E425) 출발지가 하나 더 필요하다고 한다", async () => {
+      vi.mocked(getMidpointRecommendations).mockRejectedValue(
+        apiError(400, "E425", { registeredCount: 1, totalCount: 4 }),
+      );
+      renderResult({
+        path: ROUTES_PATH,
+        prefillMidpoint: false,
+        departures: [DEPARTURES[0]],
+      });
+      await elapse(1_500);
+
+      expect(screen.getByText("출발지가 하나 더 필요해요")).toBeTruthy();
+      expect(getMidpointRecommendations).toHaveBeenCalledTimes(1);
+    });
+
+    it("출발지가 하나도 없으면(E425) 두 명 이상의 출발지가 필요하다고 한다", async () => {
+      vi.mocked(getMidpointRecommendations).mockRejectedValue(
+        apiError(400, "E425", { registeredCount: 0, totalCount: 4 }),
+      );
+      renderResult({
+        path: ROUTES_PATH,
+        prefillMidpoint: false,
+        departures: [],
+      });
+      await elapse(1_500);
+
+      expect(screen.getByText("두 명 이상의 출발지가 필요해요")).toBeTruthy();
+    });
+
+    it("반경 안에 역이 없으면(E417) 중간지점을 찾지 못했다고 한다", async () => {
+      vi.mocked(getMidpointRecommendations).mockRejectedValue(
+        apiError(404, "E417"),
+      );
+      renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+      await elapse(1_500);
+
+      expect(screen.getByText("중간지점을 찾지 못했어요")).toBeTruthy();
+      // E429와 같은 화면이다(2026-12-18 합침).
+      expect(
+        screen.getByText(/중간에서 만날 수 있는 역이 없어요/).innerHTML,
+      ).toBe(NOT_FOUND_DESCRIPTION_HTML);
+    });
+
+    it("한 번 받은 결과는 그 뒤 자동 조회가 실패해도 그대로 남는다", async () => {
+      vi.mocked(getMidpointRecommendations).mockRejectedValue(
+        apiError(500, "E500"),
+      );
+      vi.mocked(getDepartures).mockResolvedValue(okResponse(DEPARTURES));
+      renderResult({ path: ROUTES_PATH });
+      expect(
+        await screen.findByRole("heading", { name: "최적의 중간지점이에요!" }),
+      ).toBeTruthy();
+
+      await elapse(12_000);
+
+      expect(getMidpointRecommendations).toHaveBeenCalled();
+      expect(
+        screen.getByRole("heading", { name: "최적의 중간지점이에요!" }),
+      ).toBeTruthy();
+      expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    });
   });
 });
