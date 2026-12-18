@@ -48,6 +48,7 @@ import {
   getPinFitPadding,
 } from "@/domains/location/utils/map-viewport";
 import { searchNearbyPlaces } from "@/domains/location/utils/search-nearby-places";
+import { getMyParticipant } from "@/domains/meeting/apis/participant-api";
 import { getMyParticipantQueryKey } from "@/domains/schedule/hooks/use-get-my-participant";
 import { toast } from "@/shared/components/toast";
 import { ShareSheetContext } from "@/shared/providers/share-sheet-provider";
@@ -65,6 +66,14 @@ vi.mock("@/domains/location/apis/location-api", async (importOriginal) => ({
   >()),
   getDepartures: vi.fn(),
   getMidpointRecommendations: vi.fn(),
+}));
+
+// 내 참여자 정보도 대역이다. 대부분의 테스트는 응답을 미리 넣어 두어 부르지 않는다.
+vi.mock("@/domains/meeting/apis/participant-api", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/domains/meeting/apis/participant-api")
+  >()),
+  getMyParticipant: vi.fn(),
 }));
 
 // 지도 SDK 없이 핀을 문서에 그린다. 누를 수 있는 핀은 버튼이고, 쌓는 순서는 data-z, 좌표에 맞출 자리는 data-anchor로 남긴다.
@@ -207,6 +216,7 @@ function renderResult({
   mapInst = null,
   prefillMidpoint = true,
   departures = DEPARTURES,
+  prefillMyInfo = true,
 }: {
   path: string;
   /** 있으면 기록에서 path 다음(앞으로 가기)에 둔다. */
@@ -216,6 +226,8 @@ function renderResult({
   prefillMidpoint?: boolean;
   /** 미리 넣어 둘 출발지 목록. null이면 넣지 않는다(목록 첫 조회가 끝나지 않은 상태). */
   departures?: LocationVote[] | null;
+  /** false면 내 참여자 정보를 미리 넣지 않는다(첫 조회가 아직 끝나지 않은 상태). */
+  prefillMyInfo?: boolean;
 }) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -245,13 +257,14 @@ function renderResult({
         ],
       },
     );
-  queryClient.setQueryData(
-    getMyParticipantQueryKey({
-      localStorageKey: getGuestId(),
-      meetingId: "m1",
-    }),
-    { participantId: 1, name: "락이", locationVoteId: 11, isHost: true },
-  );
+  if (prefillMyInfo)
+    queryClient.setQueryData(
+      getMyParticipantQueryKey({
+        localStorageKey: getGuestId(),
+        meetingId: "m1",
+      }),
+      { participantId: 1, name: "락이", locationVoteId: 11, isHost: true },
+    );
 
   return render(
     <QueryClientProvider client={queryClient}>
@@ -308,6 +321,9 @@ beforeEach(() => {
     () => new Promise(() => undefined),
   );
   vi.mocked(getDepartures).mockImplementation(
+    () => new Promise(() => undefined),
+  );
+  vi.mocked(getMyParticipant).mockImplementation(
     () => new Promise(() => undefined),
   );
 });
@@ -1492,6 +1508,30 @@ describe("추천역을 받지 못했을 때(T3)", () => {
       screen.getByRole("heading", { name: "최적의 중간지점이에요!" }),
     ).toBeTruthy();
     expect(screen.queryByText(FAILURE_TITLE)).toBeNull();
+  });
+
+  it("내 참여자 정보도 아직 없을 때 연결이 돌아와 두 응답을 기다리는 동안에도 실패 화면과 아래 버튼을 둔다", async () => {
+    onlineManager.setOnline(false);
+    try {
+      renderResult({
+        path: ROUTES_PATH,
+        prefillMidpoint: false,
+        prefillMyInfo: false,
+      });
+      await elapse(0);
+      expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    } finally {
+      await act(async () => {
+        onlineManager.setOnline(true);
+      });
+    }
+    await elapse(100);
+
+    // 연결이 돌아와 두 요청이 나갔지만 응답은 둘 다 아직이다.
+    expect(getMidpointRecommendations).toHaveBeenCalled();
+    expect(getMyParticipant).toHaveBeenCalled();
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
   });
 
   it("다시 불러오기를 누르면 10초를 기다리지 않고 요청하고, 받는 동안 버튼은 불러오는 중이다", async () => {

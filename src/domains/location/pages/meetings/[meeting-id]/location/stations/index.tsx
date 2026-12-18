@@ -837,8 +837,11 @@ export function LocationMainPage() {
    * myInfo가 오기 전에는 hasMyDeparture가 false라, 이미 등록한 사람에게도
    * "출발지 추가하기"가 잠깐 떴다가 "출발지 관리하기"로 바뀐다. 문구와 하단
    * 버튼이 둘 다 이 값에 기대므로 midpoint와 함께 기다렸다가 한 번에 그린다.
+   * 실패 화면을 이미 보여 주고 있으면 myInfo를 기다리지 않는다. 오프라인으로 열어 myInfo 없이
+   * 실패 화면과 아래 버튼을 보여 준 뒤 연결이 돌아오면, myInfo를 받는 동안 둘 다 사라졌다(PR #304 리뷰).
    */
-  const isContentLoading = isMidpointFirstLoading || isMyInfoLoading;
+  const isContentLoading =
+    isMidpointFirstLoading || (isMyInfoLoading && !hasMidpointFailed);
   const hasRecommendations = recommendations.length > 0;
   // 점일 때 사람 이름은 참여자 목록에서 본다. 추천이 없으면 참여자 목록이 없으므로 이름표로 둔다.
   const shownPinShape: PinShape = hasRecommendations ? pinShape : "label";
