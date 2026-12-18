@@ -7,7 +7,7 @@ const meta = {
   component: ItemSavedplace,
   decorators: [
     (Story) => (
-      <div className="w-[375px]">
+      <div className="w-[375px] px-5">
         <Story />
       </div>
     ),
@@ -20,48 +20,48 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {
+export const PlaceWithAddress: Story = {
   args: {
-    name: "집",
-    location: "우리집",
-    address: "서울시 강남구 역삼동 123-45",
+    name: "박지훈",
+    location: "광명사거리역 7호선",
+    address: "경기 광명시 오리로 지하 980",
   },
 };
 
-export const WorkPlace: Story = {
+export const AddressOnly: Story = {
   args: {
-    name: "직장",
-    location: "사무실",
-    address: "서울시 마포구 상암동 디지털미디어시티",
+    name: "최지수",
+    location: "서울특별시 강남구 선릉로 12-17",
+    address: "",
   },
 };
 
 export const Showcase: Story = {
   args: {
-    name: "집",
-    location: "우리집",
-    address: "서울시 강남구 역삼동 123-45",
+    name: "박지훈",
+    location: "광명사거리역 7호선",
+    address: "경기 광명시 오리로 지하 980",
   },
   render: () => (
     <div className="flex flex-col">
       <ItemSavedplace
-        name="집"
-        location="우리집"
-        address="서울시 강남구 역삼동 123-45"
+        name="박지훈"
+        location="광명사거리역 7호선"
+        address="경기 광명시 오리로 지하 980"
         onEdit={fn()}
         onDelete={fn()}
       />
       <ItemSavedplace
-        name="직장"
-        location="회사"
-        address="서울시 마포구 상암동 디지털미디어시티"
+        name="최지수"
+        location="서울특별시 강남구 선릉로 12-17"
+        address=""
         onEdit={fn()}
         onDelete={fn()}
       />
       <ItemSavedplace
-        name="자주 가는 곳"
-        location="스터디카페"
-        address="서울시 서초구 서초동 1234"
+        name="김성주"
+        location="서울특별시 마포구 서교동"
+        address=""
         onEdit={fn()}
         onDelete={fn()}
       />
