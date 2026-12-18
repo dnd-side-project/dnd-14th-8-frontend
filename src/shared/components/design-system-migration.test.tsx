@@ -39,8 +39,8 @@ describe("design system migration contracts", () => {
     // 수정, 삭제는 선택 상태가 없는 액션이라 Toggle(aria-pressed)을 쓰지 않는다.
     expect(markup).not.toContain("aria-pressed");
     expect(markup.match(/<button[^>]*type="button"/g)).toHaveLength(2);
-    // 참여자 이름은 클릭이 없는 Badge다.
-    expect(markup).toMatch(/<span[^>]*>민지<\/span>/);
+    // 참여자 이름은 누를 수 없는 글자다.
+    expect(markup).toMatch(/<p[^>]*>민지<\/p>/);
   });
   it("exposes the parent-controlled selected state of station chips", () => {
     const station = (stationId: number, stationName: string) =>

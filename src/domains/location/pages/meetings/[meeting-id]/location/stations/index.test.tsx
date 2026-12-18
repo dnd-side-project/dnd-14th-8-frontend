@@ -40,9 +40,11 @@ import type { MapPageOutletContext } from "@/domains/location/pages/meetings/[me
 import { LocationMainPage } from "@/domains/location/pages/meetings/[meeting-id]/location/stations";
 import type {
   LocationVote,
+  RouteDto,
   StationRecommendationDto,
 } from "@/domains/location/types/location-api-types";
 import type { NearbyPlace } from "@/domains/location/types/nearby-place";
+import { findRegionByCoords } from "@/domains/location/utils/find-region-by-coords";
 import {
   getMapFit,
   getPinFitPadding,
@@ -56,6 +58,11 @@ import { getGuestId } from "@/shared/utils/auth";
 
 vi.mock("@/domains/location/utils/search-nearby-places", () => ({
   searchNearbyPlaces: vi.fn(),
+}));
+
+// 참여자 카드의 시/구/동은 카카오 지도 SDK로 찾는다. 각 테스트가 돌려줄 값을 정한다.
+vi.mock("@/domains/location/utils/find-region-by-coords", () => ({
+  findRegionByCoords: vi.fn(),
 }));
 
 // 백엔드 대역. 미리 넣어 둔 응답이 30초 안에는 다시 부르지 않으므로 대부분의 테스트는 이 함수를 부르지 않는다.
@@ -215,6 +222,7 @@ function renderResult({
   forwardPath,
   mapInst = null,
   prefillMidpoint = true,
+  routes = [],
   departures = DEPARTURES,
   prefillMyInfo = true,
 }: {
@@ -224,6 +232,8 @@ function renderResult({
   mapInst?: naver.maps.Map | null;
   /** false면 추천 응답을 미리 넣지 않는다(첫 조회가 아직 끝나지 않은 상태). */
   prefillMidpoint?: boolean;
+  /** 첫째 추천역의 참여자별 경로. 있으면 참여자 카드를 그린다. */
+  routes?: RouteDto[];
   /** 미리 넣어 둘 출발지 목록. null이면 넣지 않는다(목록 첫 조회가 끝나지 않은 상태). */
   departures?: LocationVote[] | null;
   /** false면 내 참여자 정보를 미리 넣지 않는다(첫 조회가 아직 끝나지 않은 상태). */
@@ -246,7 +256,7 @@ function renderResult({
         registeredCount: 2,
         totalCount: 2,
         recommendations: [
-          station({}),
+          station({ routes }),
           station({
             stationId: 105,
             stationName: "서울역",
@@ -316,6 +326,7 @@ function selectedPin() {
 
 beforeEach(() => {
   vi.mocked(searchNearbyPlaces).mockResolvedValue(PLACES);
+  vi.mocked(findRegionByCoords).mockResolvedValue(null);
   // 따로 정하지 않으면 백엔드는 답하지 않는다(요청이 끝나지 않음).
   vi.mocked(getMidpointRecommendations).mockImplementation(
     () => new Promise(() => undefined),
@@ -1327,6 +1338,73 @@ describe("축소하면 장소 핀을 점으로(#277)", () => {
     expect(placePinShapes()).toEqual(["pin", "pin"]);
     // 예전 기준(출발지에 맞춘 단계)이 남아 있으면 장소에 맞춘 단계에서 한 단계 축소해도 핀으로 그린다.
     expect(expectRefitBaseline(map)).toBeGreaterThan(routesFitZoom);
+  });
+});
+
+describe("참여자 카드의 출발지는 시/구/동으로", () => {
+  function route(
+    participantId: number,
+    departureName: string,
+    departureAddress: string,
+  ): RouteDto {
+    return {
+      participantId,
+      departureName,
+      departureAddress,
+      drivingDistance: 1000,
+      drivingDuration: 20,
+      transitDistance: 1000,
+      transitDuration: 30,
+    };
+  }
+
+  const ROUTES = [
+    route(1, "락이", "강남역 2호선"),
+    route(2, "모락", "합정역 2호선"),
+  ];
+
+  it("출발지 좌표로 찾은 시/구/동을 보여 주고, 고른 이름은 보여 주지 않는다", async () => {
+    vi.mocked(findRegionByCoords).mockImplementation(async (lat) =>
+      lat === DEPARTURES[0].departureLat
+        ? "서울 강남구 역삼동"
+        : "서울 마포구 합정동",
+    );
+
+    renderResult({ path: "/meetings/m1/location/stations", routes: ROUTES });
+
+    expect(await screen.findByText("서울 강남구 역삼동")).toBeTruthy();
+    expect(screen.getByText("서울 마포구 합정동")).toBeTruthy();
+    expect(screen.queryByText("강남역 2호선")).toBeNull();
+    expect(findRegionByCoords).toHaveBeenCalledWith(
+      DEPARTURES[0].departureLat,
+      DEPARTURES[0].departureLng,
+    );
+  });
+
+  it("찾지 못하거나 SDK가 없으면 고른 이름을 그대로 보여 준다", async () => {
+    vi.mocked(findRegionByCoords).mockImplementation(async (lat) => {
+      if (lat === DEPARTURES[0].departureLat) return null;
+      throw new Error("KAKAO_SERVICES_UNAVAILABLE");
+    });
+
+    renderResult({ path: "/meetings/m1/location/stations", routes: ROUTES });
+
+    expect(await screen.findByText("강남역 2호선")).toBeTruthy();
+    expect(await screen.findByText("합정역 2호선")).toBeTruthy();
+  });
+
+  it("찾는 동안에는 고른 이름을 잠깐 보여 주지 않고 칩 자리만 남긴다", async () => {
+    vi.mocked(findRegionByCoords).mockReturnValue(new Promise(() => {}));
+
+    renderResult({ path: "/meetings/m1/location/stations", routes: ROUTES });
+
+    // 지도 이름표에도 같은 이름이 있어, 소요 시간이 함께 있는 참여자 카드를 고른다.
+    const card = (await screen.findAllByText("락이"))
+      .map((name) => name.closest("button"))
+      .find((button) => button?.textContent?.includes("30분"));
+    if (!card) throw new Error("참여자 카드 없음");
+    expect(within(card).queryByText("강남역 2호선")).toBeNull();
+    expect(card.querySelector('[aria-hidden="true"].invisible')).toBeTruthy();
   });
 });
 
