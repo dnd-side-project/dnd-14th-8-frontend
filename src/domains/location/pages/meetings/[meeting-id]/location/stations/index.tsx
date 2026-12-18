@@ -53,6 +53,10 @@ import {
   parseNearbyCategory,
 } from "@/domains/location/constants/nearby-categories";
 import { UPDATING_CLASS } from "@/domains/location/constants/updating-class";
+import {
+  type DepartureCoords,
+  useDepartureRegions,
+} from "@/domains/location/hooks/use-departure-regions";
 import { useGetDepartures } from "@/domains/location/hooks/use-get-departures";
 import { useGetMidpointRecommendations } from "@/domains/location/hooks/use-get-midpoint-recommendations";
 import { useNearbyPlaces } from "@/domains/location/hooks/use-nearby-places";
@@ -151,6 +155,7 @@ function isPlacePickedInApp(state: unknown) {
 const EMPTY_RECOMMENDATIONS: StationRecommendationDto[] = [];
 /** 주변 장소를 찾지 못했을 때 쓰는 빈 목록. 같은 이유로 하나만 둔다. */
 const EMPTY_NEARBY_PLACES: NearbyPlace[] = [];
+const EMPTY_DEPARTURES: DepartureCoords[] = [];
 
 /** 주소의 장소(place_id)를 검색 결과에서 찾지 못했을 때 목록으로 열며 띄우는 안내(#271, 작성자 결정). */
 const PLACE_NOT_FOUND_MESSAGE = "장소 정보를 찾지 못했어요";
@@ -718,6 +723,9 @@ export function LocationMainPage() {
     });
   }, [mapInst, selectedStation]);
 
+  // 참여자 카드의 출발지는 시/구/동으로 줄여 보여 준다. 못 찾으면 고른 이름을 그대로 쓴다.
+  const departureRegions = useDepartureRegions(departures ?? EMPTY_DEPARTURES);
+
   const routeByParticipantName = useMemo(() => {
     if (!selectedStation) return new Map<string, RouteDto>();
 
@@ -1051,17 +1059,24 @@ export function LocationMainPage() {
                 <ParticipantCount count={registeredCount} total={totalCount} />
 
                 <div className="flex flex-col gap-2">
-                  {(departures ?? []).map((locationVote) => {
+                  {(departures ?? []).map((locationVote, index) => {
                     const route = routeByParticipantName.get(
                       locationVote.participantName,
                     );
                     if (!route) return null;
 
+                    const region = departureRegions[index];
+
                     return (
                       <CardLocationMember
                         key={locationVote.locationVoteId}
                         name={locationVote.participantName}
-                        address={route.departureAddress}
+                        address={
+                          region?.status === "found"
+                            ? region.region
+                            : route.departureAddress
+                        }
+                        addressLoading={region?.status === "loading"}
                         durationMinutes={route.transitDuration}
                         unreachable={route.transitReachable === false}
                         onClick={() =>
