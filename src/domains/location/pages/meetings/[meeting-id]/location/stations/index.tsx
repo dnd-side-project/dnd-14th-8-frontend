@@ -36,6 +36,10 @@ import {
 import { LayeredMarker } from "@/domains/location/components/layered-marker";
 import { MapMarker } from "@/domains/location/components/map-marker";
 import { NearbyPlacesPanel } from "@/domains/location/components/nearby-places-panel";
+import {
+  ResultSheetSkeleton,
+  type ResultSheetSkeletonVariant,
+} from "@/domains/location/components/result-sheet-skeleton";
 import { SelectedPlaceCard } from "@/domains/location/components/selected-place-card";
 import { StationCard } from "@/domains/location/components/station-card";
 import { TextPin } from "@/domains/location/components/text-pin";
@@ -160,6 +164,18 @@ const EMPTY_RECOMMENDATIONS: StationRecommendationDto[] = [];
 /** 주변 장소를 찾지 못했을 때 쓰는 빈 목록. 같은 이유로 하나만 둔다. */
 const EMPTY_NEARBY_PLACES: NearbyPlace[] = [];
 const EMPTY_DEPARTURES: DepartureCoords[] = [];
+const EMPTY_REGION_KEYS: ReadonlySet<string> = new Set();
+
+/**
+ * 동네 이름(시/구/동)을 기다리는 최대 시간(ms). 추천, 출발지 목록, 내 정보가 다 온 뒤부터 센다.
+ * 로컬에서 카카오 조회는 길어야 0.63초였다(2026-12-21). 그보다 넉넉하게 1초로 둔다. 운영 시간은 재지 않았다.
+ */
+const REGION_WAIT_LIMIT_MS = 1000;
+
+/** 동네 이름을 출발지 좌표로 찾으므로, 좌표로 출발지를 가린다. */
+function getRegionKey({ departureLat, departureLng }: DepartureCoords) {
+  return `${departureLat},${departureLng}`;
+}
 
 /** 주소의 장소(place_id)를 검색 결과에서 찾지 못했을 때 목록으로 열며 띄우는 안내(#271, 작성자 결정). */
 const PLACE_NOT_FOUND_MESSAGE = "장소 정보를 찾지 못했어요";
@@ -859,9 +875,59 @@ export function LocationMainPage() {
    * 실패 화면을 이미 보여 주고 있으면 myInfo를 기다리지 않는다. 오프라인으로 열어 myInfo 없이
    * 실패 화면과 아래 버튼을 보여 준 뒤 연결이 돌아오면, myInfo를 받는 동안 둘 다 사라졌다(PR #304 리뷰).
    */
-  const isContentLoading =
+  const isWaitingResponses =
     isMidpointFirstLoading || (isMyInfoLoading && !hasMidpointFailed);
   const hasRecommendations = recommendations.length > 0;
+
+  /**
+   * 추천역이 있으면 참여자 카드의 동네 이름까지 기다렸다가 시트를 한 번에 그린다(작성자 결정, 2026-12-21).
+   * 칩이 비었다가 나타나는 것이 어색해서다. 탭과 상관없이 기다려, 탭을 바꿨을 때 빈 칩이 보이지 않게 한다.
+   * 카카오가 답하지 않으면 시트가 계속 스켈레톤으로 남으므로, 나머지가 다 온 뒤 REGION_WAIT_LIMIT_MS가 지나면
+   * 그때까지 못 찾은 출발지는 고른 주소로 그린다(regionFallbackKeys). 이렇게 그린 출발지는 나중에 동네 이름이
+   * 와도 바꾸지 않는다. 이미 보인 글자가 바뀌지 않게 하려는 것이다.
+   */
+  const [regionFallbackKeys, setRegionFallbackKeys] =
+    useState<ReadonlySet<string>>(EMPTY_REGION_KEYS);
+  const pendingRegionKeys = hasRecommendations
+    ? (departures ?? []).flatMap((departure, index) => {
+        const key = getRegionKey(departure);
+        return departureRegions[index]?.status === "loading" &&
+          !regionFallbackKeys.has(key)
+          ? [key]
+          : [];
+      })
+    : [];
+  const isWaitingRegions = pendingRegionKeys.length > 0;
+  // 시간이 다 됐을 때 그때까지 못 찾은 출발지를 고르려고, 마지막으로 그린 목록을 둔다.
+  const pendingRegionKeysRef = useRef(pendingRegionKeys);
+  useEffect(() => {
+    pendingRegionKeysRef.current = pendingRegionKeys;
+  });
+  const shouldLimitRegionWait = isWaitingRegions && !isWaitingResponses;
+  useEffect(() => {
+    if (!shouldLimitRegionWait) return;
+
+    const timer = window.setTimeout(() => {
+      setRegionFallbackKeys(
+        (prev) => new Set([...prev, ...pendingRegionKeysRef.current]),
+      );
+    }, REGION_WAIT_LIMIT_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [shouldLimitRegionWait]);
+
+  /** 시트를 그리기 전이면 true다. 그동안 시트에는 결과 모양의 스켈레톤을 바로 보여 주고, 아래 버튼은 숨긴다. */
+  const isContentLoading = isWaitingResponses || isWaitingRegions;
+  // 스켈레톤은 곧 나올 결과의 모양을 따른다. 장소를 고른 링크로 열면 장소 카드, 주변 살펴보기 탭이면 장소 목록이다.
+  // isNearbyTab은 추천역을 받은 뒤에야 true라, 불러오는 동안에는 주소의 탭 값(resultTab)을 본다.
+  const skeletonVariant: ResultSheetSkeletonVariant =
+    isPlaceSelected || isOpeningPlaceLink
+      ? "place"
+      : resultTab === RESULT_TAB_VALUES.nearby
+        ? "nearby"
+        : "participants";
   // 점일 때 사람 이름은 참여자 목록에서 본다. 추천이 없으면 참여자 목록이 없으므로 이름표로 둔다.
   const shownPinShape: PinShape = hasRecommendations ? pinShape : "label";
   const departureCount = departures?.length ?? 0;
@@ -1109,9 +1175,9 @@ export function LocationMainPage() {
         }
         onHeightChange={handleSheetHeightChange}
       >
-        {isContentLoading ? null : hasRecommendations &&
-          selectedStation &&
-          isPlaceSelected ? (
+        {isContentLoading ? (
+          <ResultSheetSkeleton variant={skeletonVariant} />
+        ) : hasRecommendations && selectedStation && isPlaceSelected ? (
           // 장소를 고른 상태의 시트는 장소 카드 하나다. 제목, 역 카드, 탭, 분류 칩은 숨긴다(#271). 찾는 중에는 비운다.
           // 위 4px는 시트 위쪽 끝에 붙은 닫기 버튼의 포커스 링(두께 2px, 간격 2px)이 시트 스크롤 영역에 잘리지 않게 둔다.
           // 아래 여백은 아래 버튼 영역 높이 + 12px다. 시트 높이를 이 영역에 맞춘다(위 selectedSheetContentHeight).
@@ -1187,17 +1253,22 @@ export function LocationMainPage() {
                     if (!route) return null;
 
                     const region = departureRegions[index];
+                    const usesAddress = regionFallbackKeys.has(
+                      getRegionKey(locationVote),
+                    );
 
                     return (
                       <CardLocationMember
                         key={locationVote.locationVoteId}
                         name={locationVote.participantName}
                         address={
-                          region?.status === "found"
+                          region?.status === "found" && !usesAddress
                             ? region.region
                             : route.departureAddress
                         }
-                        addressLoading={region?.status === "loading"}
+                        addressLoading={
+                          region?.status === "loading" && !usesAddress
+                        }
                         durationMinutes={route.transitDuration}
                         unreachable={route.transitReachable === false}
                         onClick={() =>

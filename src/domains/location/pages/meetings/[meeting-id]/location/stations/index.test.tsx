@@ -10,6 +10,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import {
@@ -329,6 +330,15 @@ function selectedPin() {
   return document.querySelector<HTMLElement>(
     '[data-testid="map-marker"][data-z="130"]',
   );
+}
+
+/** 결과 시트 스켈레톤. 화면 읽기 기능에는 숨겨 두므로 표시용 속성으로 찾는다. */
+async function findSkeleton() {
+  return waitFor(() => {
+    const skeleton = document.querySelector("[data-result-sheet-skeleton]");
+    if (!skeleton) throw new Error("스켈레톤 없음");
+    return skeleton;
+  });
 }
 
 beforeEach(() => {
@@ -1400,18 +1410,158 @@ describe("참여자 카드의 출발지는 시/구/동으로", () => {
     expect(await screen.findByText("합정역 2호선")).toBeTruthy();
   });
 
-  it("찾는 동안에는 고른 이름을 잠깐 보여 주지 않고 칩 자리만 남긴다", async () => {
+  /** 지도 이름표에도 같은 이름이 있어, 소요 시간이 함께 있는 참여자 카드를 고른다. */
+  function memberCard(name: string) {
+    return screen
+      .queryAllByText(name)
+      .map((element) => element.closest("button"))
+      .find((button) => button?.textContent?.includes("30분"));
+  }
+
+  it("동네 이름을 찾는 동안에는 시트에 스켈레톤만 보여 주고 참여자 카드와 아래 버튼을 그리지 않는다", async () => {
     vi.mocked(findRegionByCoords).mockReturnValue(new Promise(() => {}));
 
-    renderResult({ path: "/meetings/m1/location/stations", routes: ROUTES });
+    renderResult({ path: ROUTES_PATH, routes: ROUTES });
 
-    // 지도 이름표에도 같은 이름이 있어, 소요 시간이 함께 있는 참여자 카드를 고른다.
-    const card = (await screen.findAllByText("락이"))
-      .map((name) => name.closest("button"))
-      .find((button) => button?.textContent?.includes("30분"));
-    if (!card) throw new Error("참여자 카드 없음");
-    expect(within(card).queryByText("강남역 2호선")).toBeNull();
-    expect(card.querySelector('[aria-hidden="true"].invisible')).toBeTruthy();
+    expect(await findSkeleton()).toBeTruthy();
+    expect(memberCard("락이")).toBeUndefined();
+    expect(screen.queryByText("최적의")).toBeNull();
+    expect(screen.queryByText("출발지 관리하기")).toBeNull();
+  });
+
+  it("동네 이름이 모두 오면 스켈레톤을 지우고 시트를 한 번에 그린다", async () => {
+    let resolveFirst: (region: string) => void = () => undefined;
+    vi.mocked(findRegionByCoords).mockImplementation((lat) =>
+      lat === DEPARTURES[0].departureLat
+        ? new Promise((resolve) => {
+            resolveFirst = resolve;
+          })
+        : Promise.resolve("서울 마포구 합정동"),
+    );
+
+    renderResult({ path: ROUTES_PATH, routes: ROUTES });
+
+    // 하나만 오면 아직 그리지 않는다.
+    await waitFor(() => expect(findRegionByCoords).toHaveBeenCalledTimes(2));
+    expect(await findSkeleton()).toBeTruthy();
+    expect(screen.queryByText("서울 마포구 합정동")).toBeNull();
+
+    await act(async () => resolveFirst("서울 강남구 역삼동"));
+
+    expect(await screen.findByText("서울 강남구 역삼동")).toBeTruthy();
+    expect(screen.getByText("서울 마포구 합정동")).toBeTruthy();
+    expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+  });
+
+  describe("동네 이름이 늦을 때", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("1초가 지나도 못 찾으면 고른 주소로 그리고, 나중에 찾아도 글자를 바꾸지 않는다", async () => {
+      let resolveFirst: (region: string) => void = () => undefined;
+      vi.mocked(findRegionByCoords).mockImplementation((lat) =>
+        lat === DEPARTURES[0].departureLat
+          ? new Promise((resolve) => {
+              resolveFirst = resolve;
+            })
+          : Promise.resolve("서울 마포구 합정동"),
+      );
+
+      renderResult({ path: ROUTES_PATH, routes: ROUTES });
+      await elapse(900);
+
+      expect(
+        document.querySelector("[data-result-sheet-skeleton]"),
+      ).toBeTruthy();
+
+      await elapse(200);
+
+      const card = memberCard("락이");
+      if (!card) throw new Error("참여자 카드 없음");
+      expect(within(card).getByText("강남역 2호선")).toBeTruthy();
+      expect(card.querySelector('[aria-hidden="true"].invisible')).toBeNull();
+      expect(screen.getByText("서울 마포구 합정동")).toBeTruthy();
+      expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
+
+      await act(async () => resolveFirst("서울 강남구 역삼동"));
+      await elapse(100);
+
+      expect(screen.queryByText("서울 강남구 역삼동")).toBeNull();
+      expect(within(card).getByText("강남역 2호선")).toBeTruthy();
+    });
+  });
+});
+
+describe("불러오는 동안 스켈레톤(결과 시트)", () => {
+  it("추천을 처음 불러오는 동안 기다리지 않고 바로 참여자 탭 모양의 스켈레톤을 보여 주고 아래 버튼은 숨긴다", () => {
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+
+    const skeleton = document.querySelector("[data-result-sheet-skeleton]");
+    expect(skeleton).toBeTruthy();
+    expect(skeleton?.getAttribute("aria-hidden")).toBe("true");
+    expect(skeleton?.getAttribute("data-result-sheet-skeleton")).toBe(
+      "participants",
+    );
+    // 참여자 카드 두 장 자리가 있다.
+    expect(skeleton?.querySelectorAll(".rounded-lg").length).toBe(2);
+    expect(screen.queryByText("출발지 관리하기")).toBeNull();
+    expect(screen.queryByRole("button", { name: "공유하기" })).toBeNull();
+  });
+
+  it("주변 살펴보기 탭 링크로 열면 장소 목록 모양, 장소를 고른 링크로 열면 장소 카드 모양의 스켈레톤을 보여 준다", () => {
+    const { unmount } = renderResult({
+      path: `${ROUTES_PATH}?tab=nearby`,
+      prefillMidpoint: false,
+    });
+    expect(
+      document
+        .querySelector("[data-result-sheet-skeleton]")
+        ?.getAttribute("data-result-sheet-skeleton"),
+    ).toBe("nearby");
+    unmount();
+
+    renderResult({
+      path: `${ROUTES_PATH}?tab=nearby&place_id=p1`,
+      prefillMidpoint: false,
+    });
+    const skeleton = document.querySelector("[data-result-sheet-skeleton]");
+    expect(skeleton?.getAttribute("data-result-sheet-skeleton")).toBe("place");
+    // 제목과 역 카드 자리 없이 장소 카드 하나다.
+    expect(skeleton?.querySelector(".rounded-xl")).toBeNull();
+  });
+
+  it("빛이 지나가는 상자는 기기의 동작 줄이기 설정을 켜면 멈춘다", () => {
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+
+    const blocks = document.querySelectorAll(
+      "[data-result-sheet-skeleton] .animate-skeleton-shimmer",
+    );
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
+      expect(block.classList.contains("motion-reduce:animate-none")).toBe(true);
+    }
+  });
+
+  it("추천이 오면 스켈레톤을 지운다", async () => {
+    vi.mocked(getMidpointRecommendations).mockResolvedValue(
+      okResponse({
+        centerPoint: STATION,
+        registeredCount: 2,
+        totalCount: 2,
+        recommendations: [station({ routes: [] })],
+      }),
+    );
+
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+
+    expect(await screen.findByText("출발지 관리하기")).toBeTruthy();
+    expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
   });
 });
 
