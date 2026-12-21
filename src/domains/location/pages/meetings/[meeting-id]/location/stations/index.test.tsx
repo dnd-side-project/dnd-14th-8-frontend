@@ -35,7 +35,10 @@ import {
   getMidpointRecommendations,
 } from "@/domains/location/apis/location-api";
 import { getDeparturesQueryKey } from "@/domains/location/hooks/use-get-departures";
-import { getMidpointRecommendationsQueryKey } from "@/domains/location/hooks/use-get-midpoint-recommendations";
+import {
+  getDeparturesSignature,
+  getMidpointRecommendationsQueryKey,
+} from "@/domains/location/hooks/use-get-midpoint-recommendations";
 import type { MapPageOutletContext } from "@/domains/location/pages/meetings/[meeting-id]/location";
 import { LocationMainPage } from "@/domains/location/pages/meetings/[meeting-id]/location/stations";
 import type {
@@ -250,7 +253,11 @@ function renderResult({
     );
   if (prefillMidpoint)
     queryClient.setQueryData(
-      getMidpointRecommendationsQueryKey({ meetingId: "m1" }),
+      // 방법 2: 추천 키에 출발지 목록이 들어간다.
+      [
+        ...getMidpointRecommendationsQueryKey({ meetingId: "m1" }),
+        getDeparturesSignature(departures ?? undefined, false),
+      ],
       {
         centerPoint: STATION,
         registeredCount: 2,

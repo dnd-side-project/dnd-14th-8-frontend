@@ -18,7 +18,10 @@ import {
   ROUTE_TAB_VALUES,
 } from "@/domains/location/constants/location-query-params";
 import { useGetDepartures } from "@/domains/location/hooks/use-get-departures";
-import { useGetMidpointRecommendations } from "@/domains/location/hooks/use-get-midpoint-recommendations";
+import {
+  getDeparturesSignature,
+  useGetMidpointRecommendations,
+} from "@/domains/location/hooks/use-get-midpoint-recommendations";
 import { useGetPersonalRoute } from "@/domains/location/hooks/use-get-personal-route";
 import type { MapPageOutletContext } from "@/domains/location/pages/meetings/[meeting-id]/location";
 import {
@@ -40,8 +43,16 @@ export function RouteDetailPage() {
   const { mapInst, sheetHeight, setSheetHeight } =
     useOutletContext<MapPageOutletContext>();
 
-  const { data: departures } = useGetDepartures({ meetingId });
-  const { data: midpoint } = useGetMidpointRecommendations({ meetingId });
+  const { data: departures, isError: hasDeparturesFailed } = useGetDepartures({
+    meetingId,
+  });
+  const { data: midpoint } = useGetMidpointRecommendations({
+    meetingId,
+    departuresSignature: getDeparturesSignature(
+      departures,
+      hasDeparturesFailed,
+    ),
+  });
   const { data: personalRoute, isLoading } = useGetPersonalRoute({
     meetingId,
     stationId: Number(stationId),

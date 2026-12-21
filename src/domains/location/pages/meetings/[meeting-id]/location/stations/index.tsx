@@ -59,7 +59,10 @@ import {
   useDepartureRegions,
 } from "@/domains/location/hooks/use-departure-regions";
 import { useGetDepartures } from "@/domains/location/hooks/use-get-departures";
-import { useGetMidpointRecommendations } from "@/domains/location/hooks/use-get-midpoint-recommendations";
+import {
+  getDeparturesSignature,
+  useGetMidpointRecommendations,
+} from "@/domains/location/hooks/use-get-midpoint-recommendations";
 import { useNearbyPlaces } from "@/domains/location/hooks/use-nearby-places";
 import type { MapPageOutletContext } from "@/domains/location/pages/meetings/[meeting-id]/location";
 import type {
@@ -422,10 +425,14 @@ export function LocationMainPage() {
   const { mapInst, sheetHeight, setSheetHeight, setMapBlurred } =
     useOutletContext<MapPageOutletContext>();
 
-  const { data: departures } = useGetDepartures({
+  const { data: departures, isError: hasDeparturesFailed } = useGetDepartures({
     meetingId,
     ...LOCATION_MIDPOINT_RESULT_LIVE_QUERY_OPTIONS,
   });
+  const departuresSignature = getDeparturesSignature(
+    departures,
+    hasDeparturesFailed,
+  );
 
   // 출발지가 하나도 없으면 지도에 보여 줄 것이 없으니 흐리게 배경으로만 둔다.
   // 목록을 받기 전(undefined)에는 흐리게 하지 않는다. 다른 화면으로 가면 되돌린다.
@@ -449,6 +456,7 @@ export function LocationMainPage() {
     refetch: refetchMidpoint,
   } = useGetMidpointRecommendations({
     meetingId,
+    departuresSignature,
     ...LOCATION_MIDPOINT_RESULT_LIVE_QUERY_OPTIONS,
   });
   /**
@@ -479,7 +487,10 @@ export function LocationMainPage() {
     isMidpointFailing ||
     (midpoint === undefined && failedMidpointMeetingId === meetingId);
   /** 추천을 처음 불러오는 중이면 true다. 실패한 뒤 다시 조회하는 동안은 false다. */
-  const isMidpointFirstLoading = isMidpointLoading && !hasMidpointFailed;
+  // 출발지 목록을 받기 전에는 추천을 요청하지 않으므로(키에 목록이 들어감) 이때도 불러오는 중으로 본다.
+  const isMidpointFirstLoading =
+    (isMidpointLoading || departuresSignature === undefined) &&
+    !hasMidpointFailed;
   /** "다시 불러오기"를 누른 뒤 응답을 기다리는 동안 true다. 자동 조회 때는 버튼을 그대로 둔다. */
   const [isRetryingMidpoint, setIsRetryingMidpoint] = useState(false);
   const handleMidpointRetry = async () => {
