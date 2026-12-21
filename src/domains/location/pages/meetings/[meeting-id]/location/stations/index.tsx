@@ -500,7 +500,8 @@ export function LocationMainPage() {
    * 위 조건이 풀려 응답이 올 때까지 시트와 아래 버튼이 사라졌다(PR #304 리뷰).
    * 모임 id와 출발지 목록으로 기억해 다른 모임이나 바뀐 목록의 새 요청으로 넘어가지 않게 하고, 추천을 받으면 지운다.
    * 목록이 바뀐 뒤 새 추천을 기다리는 동안에는 실패 화면 대신 스켈레톤을 보여 준다(PR #308 리뷰).
-   * 목록을 받기 전(undefined)에 실패했으면 목록을 처음 받아도 같은 요청으로 보고, 그 목록으로 바꿔 기억한다.
+   * 목록을 받기 전(아직 오지 않아 undefined, 목록 요청이 실패해 null)에 실패했으면 목록을 처음 받아도
+   * 같은 요청으로 보고, 그 목록으로 바꿔 기억한다(PR #308 리뷰).
    */
   const [failedMidpointRequest, setFailedMidpointRequest] = useState<{
     meetingId: string;
@@ -509,7 +510,7 @@ export function LocationMainPage() {
   const isFailedMidpointRequest =
     failedMidpointRequest !== null &&
     failedMidpointRequest.meetingId === meetingId &&
-    (failedMidpointRequest.departuresSignature === undefined ||
+    (failedMidpointRequest.departuresSignature == null ||
       failedMidpointRequest.departuresSignature === departuresSignature);
   if (midpoint !== undefined) {
     if (failedMidpointRequest !== null) setFailedMidpointRequest(null);
@@ -929,6 +930,7 @@ export function LocationMainPage() {
     pendingRegionKeysRef.current = pendingRegionKeys;
   });
   const shouldLimitRegionWait = isWaitingRegions && !isWaitingResponses;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: departuresSignature는 기다리는 동안 출발지 목록이 바뀌면 1초를 새 목록부터 다시 세라는 신호로만 쓴다(PR #308 리뷰).
   useEffect(() => {
     if (!shouldLimitRegionWait) return;
 
@@ -941,7 +943,7 @@ export function LocationMainPage() {
     return () => {
       window.clearTimeout(timer);
     };
-  }, [shouldLimitRegionWait]);
+  }, [shouldLimitRegionWait, departuresSignature]);
 
   /** 시트를 그리기 전이면 true다. 그동안 시트에는 결과 모양의 스켈레톤을 바로 보여 주고, 아래 버튼은 숨긴다. */
   const isContentLoading = isWaitingResponses || isWaitingRegions;

@@ -284,7 +284,7 @@ function renderResult({
       { participantId: 1, name: "락이", locationVoteId: 11, isHost: true },
     );
 
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <ShareSheetContext.Provider value={{ share: () => undefined }}>
         <MemoryRouter
@@ -303,6 +303,7 @@ function renderResult({
       </ShareSheetContext.Provider>
     </QueryClientProvider>,
   );
+  return { ...view, queryClient };
 }
 
 function currentUrl() {
@@ -1572,6 +1573,56 @@ describe("참여자 카드의 출발지는 시/구/동으로", () => {
       expect(screen.queryByText("서울 강남구 역삼동")).toBeNull();
       expect(within(card).getByText("강남역 2호선")).toBeTruthy();
     });
+
+    it("기다리는 동안 출발지 목록이 바뀌면 1초를 새 목록부터 다시 센다(PR #308 리뷰)", async () => {
+      vi.mocked(findRegionByCoords).mockReturnValue(new Promise(() => {}));
+      const { queryClient } = renderResult({
+        path: ROUTES_PATH,
+        routes: ROUTES,
+      });
+      await elapse(600);
+      expect(
+        document.querySelector("[data-result-sheet-skeleton]"),
+      ).toBeTruthy();
+
+      // 다른 참여자가 출발지를 더했고, 새 목록의 추천은 이미 저장돼 있다.
+      const next: LocationVote[] = [
+        ...DEPARTURES,
+        {
+          locationVoteId: 13,
+          participantName: "여락",
+          departureLocation: "서울역 1호선",
+          departureLat: 37.5547,
+          departureLng: 126.9707,
+        },
+      ];
+      const midpointKey = getMidpointRecommendationsQueryKey({
+        meetingId: "m1",
+      });
+      act(() => {
+        queryClient.setQueryData(
+          [...midpointKey, getDeparturesSignature(next, false)],
+          queryClient.getQueryData([
+            ...midpointKey,
+            getDeparturesSignature(DEPARTURES, false),
+          ]),
+        );
+        queryClient.setQueryData(
+          getDeparturesQueryKey({ meetingId: "m1" }),
+          next,
+        );
+      });
+
+      // 처음 목록부터 세면 1초가 지났지만, 새 목록부터는 0.5초다.
+      await elapse(500);
+      expect(
+        document.querySelector("[data-result-sheet-skeleton]"),
+      ).toBeTruthy();
+
+      await elapse(600);
+      expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
+      expect(memberCard("락이")).toBeTruthy();
+    });
   });
 });
 
@@ -1871,6 +1922,32 @@ describe("추천역을 받지 못했을 때(T3)", () => {
     // 목록을 받아 추천 요청이 나갔지만 응답은 아직이다. 같은 첫 요청이라 실패 화면과 아래 버튼을 둔다(PR #304와 같음).
     expect(getDepartures).toHaveBeenCalled();
     expect(getMidpointRecommendations).toHaveBeenCalled();
+    expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+  });
+
+  it("출발지 목록이 먼저 실패하고 추천도 실패하면, 첫 목록을 받아 추천을 기다리는 동안에도 실패 화면을 둔다(PR #308 리뷰)", async () => {
+    vi.mocked(getDepartures).mockRejectedValue(apiError(500, "E500"));
+    vi.mocked(getMidpointRecommendations).mockRejectedValue(
+      apiError(500, "E500"),
+    );
+    renderResult({
+      path: ROUTES_PATH,
+      prefillMidpoint: false,
+      departures: null,
+    });
+    await elapse(1_500);
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+
+    // 10초 자동 조회에서 목록을 처음 받는다. 그 목록의 추천은 아직 오지 않는다.
+    vi.mocked(getDepartures).mockResolvedValue(okResponse(DEPARTURES));
+    vi.mocked(getMidpointRecommendations).mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    await elapse(10_000);
+
+    expect(vi.mocked(getDepartures).mock.calls.length).toBeGreaterThan(1);
     expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
     expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
     expect(screen.getByText("출발지 관리하기")).toBeTruthy();

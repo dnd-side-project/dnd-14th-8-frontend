@@ -59,7 +59,7 @@ export function useUpdateDepartureForm({
     handleSubmit,
     setValue,
     watch,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<UpdateDepartureFormValues>({
     resolver: zodResolver(updateDepartureFormSchema),
     defaultValues: {
@@ -128,7 +128,8 @@ export function useUpdateDepartureForm({
         Number(watch("departureLat")),
         Number(watch("departureLng")),
       ),
-    isSubmitPending: updateDepartureMutation.isPending,
+    // 수정 요청이 끝난 뒤 목록을 다시 받는 동안에도 "완료"를 다시 누르지 못하게 둔다(PR #308 리뷰).
+    isSubmitPending: updateDepartureMutation.isPending || isSubmitting,
     maxNameLength: NAME_MAX_LENGTH,
     onSubmit,
   };

@@ -84,7 +84,7 @@ export function useCreateDepartureForm(
     handleSubmit,
     setValue,
     watch,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<CreateDepartureFormValues>({
     resolver: zodResolver(createDepartureFormSchema),
     defaultValues: {
@@ -162,7 +162,8 @@ export function useCreateDepartureForm(
         Number(watch("departureLng")),
       ) &&
       (!!watch("participantName")?.trim() || !!watch("participantId")),
-    isSubmitPending: createDepartureMutation.isPending,
+    // 추가 요청이 끝난 뒤 목록을 다시 받는 동안에도 "완료"를 다시 누르지 못하게 둔다(PR #308 리뷰).
+    isSubmitPending: createDepartureMutation.isPending || isSubmitting,
     maxNameLength: NAME_MAX_LENGTH,
     onSubmit,
   };
