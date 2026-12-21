@@ -229,6 +229,7 @@ function renderResult({
   routes = [],
   departures = DEPARTURES,
   prefillMyInfo = true,
+  invalidateDepartures = false,
 }: {
   path: string;
   /** 있으면 기록에서 path 다음(앞으로 가기)에 둔다. */
@@ -242,6 +243,8 @@ function renderResult({
   departures?: LocationVote[] | null;
   /** false면 내 참여자 정보를 미리 넣지 않는다(첫 조회가 아직 끝나지 않은 상태). */
   prefillMyInfo?: boolean;
+  /** true면 출발지 목록을 무효로 표시해 둔다(출발지를 바꾼 뒤 새 목록을 받지 못한 상태). */
+  invalidateDepartures?: boolean;
 }) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -283,6 +286,12 @@ function renderResult({
       }),
       { participantId: 1, name: "락이", locationVoteId: 11, isHost: true },
     );
+
+  if (invalidateDepartures)
+    void queryClient.invalidateQueries({
+      queryKey: getDeparturesQueryKey({ meetingId: "m1" }),
+      refetchType: "none",
+    });
 
   const view = render(
     <QueryClientProvider client={queryClient}>
@@ -1826,6 +1835,48 @@ describe("추천역을 받지 못했을 때(T3)", () => {
     } finally {
       onlineManager.setOnline(true);
     }
+  });
+
+  it("출발지를 바꾼 뒤 연결이 끊겨 새 목록을 받지 못했으면, 옛 목록으로 저장된 추천을 보여 주지 않는다(PR #308 리뷰)", async () => {
+    onlineManager.setOnline(false);
+    try {
+      // 폼이 목록을 다시 받다가 멈춰 끝난 상태: 옛 목록과 옛 추천이 남고, 목록은 무효로 표시돼 있다.
+      renderResult({ path: ROUTES_PATH, invalidateDepartures: true });
+      // 동네 이름을 기다리는 1초가 지나도록 둔다.
+      await elapse(1_500);
+
+      expect(getDepartures).not.toHaveBeenCalled();
+      expect(screen.queryByText("참여자")).toBeNull();
+      expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+      expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("출발지를 바꾼 뒤 새 목록을 받기 전에 결과 화면을 열면, 받을 때까지 스켈레톤을 보여 준다(PR #308 리뷰)", async () => {
+    let resolveDepartures: (value: AxiosResponse) => void = () => {};
+    vi.mocked(getDepartures).mockReturnValue(
+      new Promise((resolve) => {
+        resolveDepartures = resolve;
+      }),
+    );
+
+    renderResult({ path: ROUTES_PATH, invalidateDepartures: true });
+    await elapse(1_500);
+
+    expect(getDepartures).toHaveBeenCalledTimes(1);
+    expect(
+      document.querySelector("[data-result-sheet-skeleton]"),
+    ).not.toBeNull();
+    expect(screen.queryByText("참여자")).toBeNull();
+
+    // 같은 목록이 오면 저장된 추천을 그대로 쓴다.
+    resolveDepartures(okResponse(DEPARTURES));
+    await elapse(1_500);
+
+    expect(screen.getByText("참여자")).toBeTruthy();
+    expect(getMidpointRecommendations).not.toHaveBeenCalled();
   });
 
   it("오프라인 실패 화면에서 연결이 돌아와 응답을 기다리는 동안에도 실패 화면과 아래 버튼을 둔다", async () => {

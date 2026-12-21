@@ -1,4 +1,5 @@
 import { ActionArea, Button } from "@moyeorak/design-system";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Fragment,
   type ReactNode,
@@ -62,7 +63,10 @@ import {
   type DepartureCoords,
   useDepartureRegions,
 } from "@/domains/location/hooks/use-departure-regions";
-import { useGetDepartures } from "@/domains/location/hooks/use-get-departures";
+import {
+  getDeparturesQueryKey,
+  useGetDepartures,
+} from "@/domains/location/hooks/use-get-departures";
 import {
   getDeparturesSignature,
   useGetMidpointRecommendations,
@@ -450,10 +454,21 @@ export function LocationMainPage() {
     meetingId,
     ...LOCATION_MIDPOINT_RESULT_LIVE_QUERY_OPTIONS,
   });
-  const departuresSignature = getDeparturesSignature(
-    departures,
-    hasDeparturesFailed,
-  );
+  /**
+   * 출발지를 바꿔 무효로 표시한 목록을 아직 다시 받지 못했으면 true다. 이때 남은 목록은 옛 목록이라
+   * 그 서명으로 저장된 옛 추천이 보였다(폼이 목록을 받다가 연결이 끊겨 끝난 경우, PR #308 리뷰).
+   * 목록을 받기 전과 같이 보고, 오프라인이면 실패 화면을, 아니면 새 목록을 받는 동안 스켈레톤을 보여 준다.
+   * 다시 받다가 오류가 나도 무효로 표시되므로, 오류일 때는 지금처럼 남은 목록을 쓴다(10초 조회가 한 번 실패해도 결과를 둔다).
+   * 무효 표시는 구독하는 값이 아니지만, 다시 받기 시작하고 끝날 때 fetchStatus가 바뀌어 다시 그린다.
+   */
+  const queryClient = useQueryClient();
+  const isDeparturesOutdated =
+    !hasDeparturesFailed &&
+    queryClient.getQueryState(getDeparturesQueryKey({ meetingId }))
+      ?.isInvalidated === true;
+  const departuresSignature = isDeparturesOutdated
+    ? undefined
+    : getDeparturesSignature(departures, hasDeparturesFailed);
 
   // 출발지가 하나도 없으면 지도에 보여 줄 것이 없으니 흐리게 배경으로만 둔다.
   // 목록을 받기 전(undefined)에는 흐리게 하지 않는다. 다른 화면으로 가면 되돌린다.
