@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useCreateDeparture } from "@/domains/location/hooks/use-create-departure";
-import { getDeparturesQueryKey } from "@/domains/location/hooks/use-get-departures";
+import { refetchDeparturesAfterChange } from "@/domains/location/hooks/use-get-departures";
 import { getMidpointRecommendationsQueryKey } from "@/domains/location/hooks/use-get-midpoint-recommendations";
 import {
   buildCreateDepartureRequest,
@@ -118,9 +118,7 @@ export function useCreateDepartureForm(
       await createDepartureMutation.mutateAsync(requestPayload);
 
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: getDeparturesQueryKey({ meetingId }),
-        }),
+        refetchDeparturesAfterChange(queryClient, meetingId),
         queryClient.invalidateQueries({
           queryKey: getMidpointRecommendationsQueryKey({ meetingId }),
         }),

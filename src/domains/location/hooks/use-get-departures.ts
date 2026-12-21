@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { type QueryClient, useQuery } from "@tanstack/react-query";
 import axios from "axios";
 import { getDepartures } from "@/domains/location/apis/location-api";
 import type { LocationLiveQueryOptions } from "@/domains/location/constants/live-query-options";
@@ -6,6 +6,21 @@ import { getApiErrorShape } from "@/shared/utils/api-error";
 
 export function getDeparturesQueryKey({ meetingId }: { meetingId: string }) {
   return ["locations", "vote", meetingId];
+}
+
+/**
+ * 출발지를 더하거나 고친 뒤 부른다. 목록을 쓰는 화면이 없어도 바로 다시 받고, 받을 때까지 기다린다.
+ * 폼 화면은 목록을 쓰지 않아 무효화만 하면 돌아간 관리 화면이 그제야 다시 받는다. 그 사이 결과 화면으로 가면
+ * 옛 목록으로 저장된 옛 추천이 잠깐 보였다(PR #308 리뷰). 다시 받지 못해도 오류를 던지지 않는다.
+ */
+export function refetchDeparturesAfterChange(
+  queryClient: QueryClient,
+  meetingId: string,
+) {
+  return queryClient.invalidateQueries({
+    queryKey: getDeparturesQueryKey({ meetingId }),
+    refetchType: "all",
+  });
 }
 
 export function useGetDepartures({

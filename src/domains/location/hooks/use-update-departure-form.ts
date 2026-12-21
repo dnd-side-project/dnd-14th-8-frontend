@@ -6,7 +6,7 @@ import {
   NAME_MAX_LENGTH,
   refineServiceArea,
 } from "@/domains/location/hooks/use-create-departure-form";
-import { getDeparturesQueryKey } from "@/domains/location/hooks/use-get-departures";
+import { refetchDeparturesAfterChange } from "@/domains/location/hooks/use-get-departures";
 import { getMidpointRecommendationsQueryKey } from "@/domains/location/hooks/use-get-midpoint-recommendations";
 import { useUpdateDeparture } from "@/domains/location/hooks/use-update-departure";
 import type { UpdateLocationVoteRequest } from "@/domains/location/types/location-api-types";
@@ -91,9 +91,7 @@ export function useUpdateDepartureForm({
       });
 
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: getDeparturesQueryKey({ meetingId }),
-        }),
+        refetchDeparturesAfterChange(queryClient, meetingId),
         queryClient.invalidateQueries({
           queryKey: getMidpointRecommendationsQueryKey({ meetingId }),
         }),

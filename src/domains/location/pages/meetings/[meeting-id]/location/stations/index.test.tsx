@@ -1454,6 +1454,83 @@ describe("참여자 카드의 출발지는 시/구/동으로", () => {
     expect(screen.getByText("출발지 관리하기")).toBeTruthy();
   });
 
+  describe("동네 이름을 기다리는 동안 장소를 고를 때(PR #308 리뷰)", () => {
+    let restoreHeight: () => void;
+
+    beforeEach(() => {
+      // jsdom은 레이아웃이 없다. 고른 장소 카드 영역을 90px로 둔다. 시트 peek은 손잡이 36px를 더한 126px다.
+      const height = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        "offsetHeight",
+      );
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+        configurable: true,
+        get: () => 90,
+      });
+      restoreHeight = () => {
+        if (height)
+          Object.defineProperty(HTMLElement.prototype, "offsetHeight", height);
+      };
+    });
+
+    afterEach(() => {
+      restoreHeight();
+    });
+
+    /** 동네 이름은 answerRegions를 부를 때까지 오지 않는다. */
+    function holdRegions() {
+      const resolvers: ((region: string | null) => void)[] = [];
+      vi.mocked(findRegionByCoords).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolvers.push(resolve);
+          }),
+      );
+      return async () => {
+        await act(async () => {
+          for (const resolve of resolvers) resolve(null);
+        });
+      };
+    }
+
+    it("장소 링크로 열 때 주변 장소가 먼저 와도, 카드를 그린 뒤 시트 높이를 카드에 맞춘다", async () => {
+      const answerRegions = holdRegions();
+      renderResult({ path: `${LIST_PATH}&place_id=9001`, routes: ROUTES });
+
+      await waitFor(() => expect(searchNearbyPlaces).toHaveBeenCalled());
+      await act(async () => undefined);
+      expect(await findSkeleton()).toBeTruthy();
+
+      await answerRegions();
+
+      expect(
+        await screen.findByRole("heading", { name: "을지 스터디카페" }),
+      ).toBeTruthy();
+      await waitFor(() =>
+        expect(screen.getByTestId("sheet-height").textContent).toBe("126"),
+      );
+    });
+
+    it("기다리는 동안 지도의 장소 핀을 누르면, 카드를 그린 뒤 카드 제목으로 포커스를 옮긴다", async () => {
+      const answerRegions = holdRegions();
+      renderResult({ path: LIST_PATH, routes: ROUTES });
+
+      await waitFor(() =>
+        expect(screen.getAllByTestId("map-pin").length).toBeGreaterThan(0),
+      );
+      expect(await findSkeleton()).toBeTruthy();
+      fireEvent.click(screen.getAllByTestId("map-pin")[0]);
+      expect(currentUrl().searchParams.get("place_id")).toBe("9000");
+
+      await answerRegions();
+
+      const title = await screen.findByRole("heading", {
+        name: "모여 스터디룸",
+      });
+      expect(document.activeElement).toBe(title);
+    });
+  });
+
   describe("동네 이름이 늦을 때", () => {
     beforeEach(() => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -1767,6 +1844,67 @@ describe("추천역을 받지 못했을 때(T3)", () => {
     expect(getMyParticipant).toHaveBeenCalled();
     expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
     expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+  });
+
+  it("출발지 목록도 없이 오프라인으로 열면 스켈레톤에 머물지 않고 실패 화면을 보여 주고, 연결이 돌아와 목록과 추천을 기다리는 동안에도 실패 화면을 둔다(PR #308 리뷰)", async () => {
+    onlineManager.setOnline(false);
+    vi.mocked(getDepartures).mockResolvedValue(okResponse(DEPARTURES));
+    try {
+      renderResult({
+        path: ROUTES_PATH,
+        prefillMidpoint: false,
+        departures: null,
+      });
+      await elapse(0);
+
+      expect(getDepartures).not.toHaveBeenCalled();
+      expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
+      expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+      expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    } finally {
+      await act(async () => {
+        onlineManager.setOnline(true);
+      });
+    }
+    await elapse(100);
+
+    // 목록을 받아 추천 요청이 나갔지만 응답은 아직이다. 같은 첫 요청이라 실패 화면과 아래 버튼을 둔다(PR #304와 같음).
+    expect(getDepartures).toHaveBeenCalled();
+    expect(getMidpointRecommendations).toHaveBeenCalled();
+    expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+  });
+
+  it("실패한 뒤 출발지 목록이 바뀌면 새 추천을 기다리는 동안 실패 화면 대신 스켈레톤을 보여 준다(PR #308 리뷰)", async () => {
+    vi.mocked(getMidpointRecommendations).mockRejectedValue(
+      apiError(500, "E500"),
+    );
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+    await elapse(1_500);
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+
+    // 10초 자동 조회에서 다른 참여자가 더한 출발지를 받는다. 새 목록의 추천은 아직 오지 않는다.
+    vi.mocked(getDepartures).mockResolvedValue(
+      okResponse([
+        ...DEPARTURES,
+        {
+          locationVoteId: 13,
+          participantName: "여락",
+          departureLocation: "서울역 1호선",
+          departureLat: 37.5547,
+          departureLng: 126.9707,
+        },
+      ]),
+    );
+    vi.mocked(getMidpointRecommendations).mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    await elapse(10_000);
+
+    expect(getDepartures).toHaveBeenCalled();
+    expect(document.querySelector("[data-result-sheet-skeleton]")).toBeTruthy();
+    expect(screen.queryByText(FAILURE_TITLE)).toBeNull();
   });
 
   it("다시 불러오기를 누르면 10초를 기다리지 않고 요청하고, 받는 동안 버튼은 불러오는 중이다", async () => {

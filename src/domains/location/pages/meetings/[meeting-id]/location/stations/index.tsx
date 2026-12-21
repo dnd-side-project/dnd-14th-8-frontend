@@ -441,7 +441,12 @@ export function LocationMainPage() {
   const { mapInst, sheetHeight, setSheetHeight, setMapBlurred } =
     useOutletContext<MapPageOutletContext>();
 
-  const { data: departures, isError: hasDeparturesFailed } = useGetDepartures({
+  const {
+    data: departures,
+    isError: hasDeparturesFailed,
+    fetchStatus: departuresFetchStatus,
+    refetch: refetchDepartures,
+  } = useGetDepartures({
     meetingId,
     ...LOCATION_MIDPOINT_RESULT_LIVE_QUERY_OPTIONS,
   });
@@ -481,27 +486,44 @@ export function LocationMainPage() {
    * 받은 데이터가 없으면 TanStack Query는 다시 조회할 때 상태를 처음 불러오는 중(pending)으로 되돌리고 error도
    * 지운다. 그래서 오류가 한 번이라도 있었는지(errorUpdateCount)로 보고, 다시 조회하는 동안에도 실패 화면을 둔다.
    * 그러지 않으면 10초마다 시트와 아래 버튼이 1초쯤 사라졌다(2026-11-25 측정).
+   * 출발지 목록이 없는 채 오프라인이면 추천은 요청하지 않아(멈춤이 아니라 대기) 목록이 멈춘 것으로 본다(PR #308 리뷰).
    */
   const isMidpointFailing =
     midpoint === undefined &&
-    (midpointErrorUpdateCount > 0 || midpointFetchStatus === "paused");
+    (midpointErrorUpdateCount > 0 ||
+      midpointFetchStatus === "paused" ||
+      (departuresSignature === undefined &&
+        departuresFetchStatus === "paused"));
   /**
-   * 실패 화면을 보여 준 모임이다. 추천을 받을 때까지 실패 화면을 둔다.
+   * 실패 화면을 보여 준 요청(모임과 출발지 목록)이다. 추천을 받을 때까지 실패 화면을 둔다.
    * 오프라인으로 처음 열면 오류 없이 멈춰(paused) 실패 화면이 나오는데, 연결이 돌아와 요청이 나가면
    * 위 조건이 풀려 응답이 올 때까지 시트와 아래 버튼이 사라졌다(PR #304 리뷰).
-   * 모임 id로 기억해 다른 모임으로 넘어가지 않게 하고, 추천을 받으면 지운다.
+   * 모임 id와 출발지 목록으로 기억해 다른 모임이나 바뀐 목록의 새 요청으로 넘어가지 않게 하고, 추천을 받으면 지운다.
+   * 목록이 바뀐 뒤 새 추천을 기다리는 동안에는 실패 화면 대신 스켈레톤을 보여 준다(PR #308 리뷰).
+   * 목록을 받기 전(undefined)에 실패했으면 목록을 처음 받아도 같은 요청으로 보고, 그 목록으로 바꿔 기억한다.
    */
-  const [failedMidpointMeetingId, setFailedMidpointMeetingId] = useState<
-    string | null
-  >(null);
-  if (isMidpointFailing && failedMidpointMeetingId !== meetingId) {
-    setFailedMidpointMeetingId(meetingId);
-  } else if (midpoint !== undefined && failedMidpointMeetingId !== null) {
-    setFailedMidpointMeetingId(null);
+  const [failedMidpointRequest, setFailedMidpointRequest] = useState<{
+    meetingId: string;
+    departuresSignature: string | null | undefined;
+  } | null>(null);
+  const isFailedMidpointRequest =
+    failedMidpointRequest !== null &&
+    failedMidpointRequest.meetingId === meetingId &&
+    (failedMidpointRequest.departuresSignature === undefined ||
+      failedMidpointRequest.departuresSignature === departuresSignature);
+  if (midpoint !== undefined) {
+    if (failedMidpointRequest !== null) setFailedMidpointRequest(null);
+  } else if (
+    (isMidpointFailing || isFailedMidpointRequest) &&
+    !(
+      failedMidpointRequest?.meetingId === meetingId &&
+      failedMidpointRequest.departuresSignature === departuresSignature
+    )
+  ) {
+    setFailedMidpointRequest({ meetingId, departuresSignature });
   }
   const hasMidpointFailed =
-    isMidpointFailing ||
-    (midpoint === undefined && failedMidpointMeetingId === meetingId);
+    isMidpointFailing || (midpoint === undefined && isFailedMidpointRequest);
   /** 추천을 처음 불러오는 중이면 true다. 실패한 뒤 다시 조회하는 동안은 false다. */
   // 출발지 목록을 받기 전에는 추천을 요청하지 않으므로(키에 목록이 들어감) 이때도 불러오는 중으로 본다.
   const isMidpointFirstLoading =
@@ -512,7 +534,10 @@ export function LocationMainPage() {
   const handleMidpointRetry = async () => {
     setIsRetryingMidpoint(true);
     try {
-      await refetchMidpoint();
+      // 출발지 목록이 없으면 추천을 요청할 수 없으니 목록부터 다시 받는다. 받으면 추천은 이어서 요청한다.
+      await (departuresSignature === undefined
+        ? refetchDepartures()
+        : refetchMidpoint());
     } finally {
       setIsRetryingMidpoint(false);
     }
@@ -1037,13 +1062,19 @@ export function LocationMainPage() {
   const selectedTitleRef = useRef<HTMLHeadingElement>(null);
   const sheetContentRef = useRef<HTMLDivElement>(null);
   const shownPlaceId = selectedPlace?.id ?? null;
+  /**
+   * 시트에 실제로 그린 장소 카드의 장소. 스켈레톤을 보여 주는 동안에는 카드가 없어 null이다.
+   * 아래 두 효과는 카드를 잴 수 있고 포커스를 옮길 수 있을 때 실행해야 한다. 동네 이름을 기다리는 동안 장소를
+   * 먼저 고르면 카드 없이 실행돼 높이를 재지 못하고 포커스 요청도 버려졌다(PR #308 리뷰).
+   */
+  const renderedPlaceId = isContentLoading ? null : shownPlaceId;
   const shownPlaceIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const previousPlaceId = shownPlaceIdRef.current;
-    shownPlaceIdRef.current = shownPlaceId;
+    shownPlaceIdRef.current = renderedPlaceId;
 
-    if (shownPlaceId !== null) {
+    if (renderedPlaceId !== null) {
       if (focusSelectedTitleRef.current) {
         focusSelectedTitleRef.current = false;
         selectedTitleRef.current?.focus();
@@ -1059,7 +1090,7 @@ export function LocationMainPage() {
     Array.from(placeCards)
       .find((card) => card.dataset.placeId === previousPlaceId)
       ?.focus();
-  }, [shownPlaceId]);
+  }, [renderedPlaceId]);
 
   /**
    * 고른 장소 카드 시트의 높이(#271). peek을 시안 높이로 두면 카드가 짧아 거리 배지와 아래 "카카오맵에서 보기" 사이가
@@ -1068,7 +1099,7 @@ export function LocationMainPage() {
    * 장소 이름과 주소는 한 줄이라 높이가 거의 같아서, 한 번 잰 값을 다음 고르기에도 쓴다(상태는 위 sheetSnap 옆).
    */
   useLayoutEffect(() => {
-    if (shownPlaceId === null) return;
+    if (renderedPlaceId === null) return;
     const element = sheetContentRef.current;
     if (!element) return;
 
@@ -1085,7 +1116,7 @@ export function LocationMainPage() {
     return () => {
       observer.disconnect();
     };
-  }, [shownPlaceId]);
+  }, [renderedPlaceId]);
 
   // 주변 살펴보기 탭을 연 동안은 사람 핀(이름표와 점)을 비운다. 핀 층은 지도에 그대로 둬서 개인별 경로로 돌아오면 바로 보인다.
   const personPinShape: PinShape | null = isNearbyTab ? null : shownPinShape;
