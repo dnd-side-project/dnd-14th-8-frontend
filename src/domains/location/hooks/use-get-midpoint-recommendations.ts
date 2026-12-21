@@ -5,7 +5,10 @@ import {
   getMidpointRecommendations,
 } from "@/domains/location/apis/location-api";
 import type { LocationLiveQueryOptions } from "@/domains/location/constants/live-query-options";
-import type { MidpointRecommendationResponse } from "@/domains/location/types/location-api-types";
+import type {
+  LocationVote,
+  MidpointRecommendationResponse,
+} from "@/domains/location/types/location-api-types";
 import type { ApiResponse } from "@/shared/utils/axios";
 
 const DEFAULT_CENTER = {
@@ -112,12 +115,34 @@ export function getMidpointRecommendationsQueryKey({
   return ["locations", "midpoint-recommendations", meetingId, departureTime];
 }
 
+/**
+ * 추천은 서버가 이 모임의 출발지로 계산하므로, 받은 출발지 목록을 키에 넣어 출발지가 바뀌면 다른 결과로 본다.
+ * 누가 어느 기기에서 바꿨든 출발지 목록이 바뀌면 저장된 옛 추천(출발지 부족 안내 포함)을 그리지 않는다.
+ * 번호와 좌표만 쓴다. 이름은 추천 결과를 바꾸지 않는다.
+ * undefined: 아직 목록을 받지 못함(추천도 요청하지 않는다). null: 목록을 받지 못함(목록 없이 요청한다).
+ */
+export function getDeparturesSignature(
+  departures: LocationVote[] | undefined,
+  hasDeparturesFailed: boolean,
+): string | null | undefined {
+  if (departures === undefined) return hasDeparturesFailed ? null : undefined;
+  return [...departures]
+    .sort((a, b) => a.locationVoteId - b.locationVoteId)
+    .map((d) => `${d.locationVoteId}:${d.departureLat}:${d.departureLng}`)
+    .join(",");
+}
+
 export function useGetMidpointRecommendations({
   meetingId,
   departureTime,
+  departuresSignature,
   refetchInterval,
   ...liveQueryOptions
-}: GetMidpointRecommendationsParams & LocationLiveQueryOptions) {
+}: GetMidpointRecommendationsParams &
+  LocationLiveQueryOptions & {
+    /** getDeparturesSignature 값. undefined면 목록을 받을 때까지 요청하지 않는다. */
+    departuresSignature: string | null | undefined;
+  }) {
   return useQuery({
     queryFn: async (): Promise<MidpointQueryData> => {
       try {
@@ -179,12 +204,15 @@ export function useGetMidpointRecommendations({
         throw error;
       }
     },
-    queryKey: getMidpointRecommendationsQueryKey({
-      meetingId,
-      departureTime,
-    }),
+    queryKey: [
+      ...getMidpointRecommendationsQueryKey({
+        meetingId,
+        departureTime,
+      }),
+      departuresSignature,
+    ],
     staleTime: 30 * 1000,
-    enabled: !!meetingId,
+    enabled: !!meetingId && departuresSignature !== undefined,
     retry: shouldRetryMidpoint,
     // 한도를 넘으면 10초마다 다시 보내도 계속 거절되고, 그 요청도 한도에 들어간다.
     refetchInterval:

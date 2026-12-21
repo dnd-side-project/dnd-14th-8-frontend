@@ -150,7 +150,12 @@ function renderMidpointHook({
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(QueryClientProvider, { client: queryClient }, children);
   return renderHook(
-    () => useGetMidpointRecommendations({ meetingId: "m1", refetchInterval }),
+    () =>
+      useGetMidpointRecommendations({
+        meetingId: "m1",
+        departuresSignature: "1:37.5:127,2:37.6:127.1",
+        refetchInterval,
+      }),
     { wrapper },
   );
 }

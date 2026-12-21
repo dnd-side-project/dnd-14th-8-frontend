@@ -6,7 +6,7 @@ import {
   NAME_MAX_LENGTH,
   refineServiceArea,
 } from "@/domains/location/hooks/use-create-departure-form";
-import { getDeparturesQueryKey } from "@/domains/location/hooks/use-get-departures";
+import { refetchDeparturesAfterChange } from "@/domains/location/hooks/use-get-departures";
 import { getMidpointRecommendationsQueryKey } from "@/domains/location/hooks/use-get-midpoint-recommendations";
 import { useUpdateDeparture } from "@/domains/location/hooks/use-update-departure";
 import type { UpdateLocationVoteRequest } from "@/domains/location/types/location-api-types";
@@ -59,7 +59,7 @@ export function useUpdateDepartureForm({
     handleSubmit,
     setValue,
     watch,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<UpdateDepartureFormValues>({
     resolver: zodResolver(updateDepartureFormSchema),
     defaultValues: {
@@ -91,9 +91,7 @@ export function useUpdateDepartureForm({
       });
 
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: getDeparturesQueryKey({ meetingId }),
-        }),
+        refetchDeparturesAfterChange(queryClient, meetingId),
         queryClient.invalidateQueries({
           queryKey: getMidpointRecommendationsQueryKey({ meetingId }),
         }),
@@ -130,7 +128,8 @@ export function useUpdateDepartureForm({
         Number(watch("departureLat")),
         Number(watch("departureLng")),
       ),
-    isSubmitPending: updateDepartureMutation.isPending,
+    // 수정 요청이 끝난 뒤 목록을 다시 받는 동안에도 "완료"를 다시 누르지 못하게 둔다(PR #308 리뷰).
+    isSubmitPending: updateDepartureMutation.isPending || isSubmitting,
     maxNameLength: NAME_MAX_LENGTH,
     onSubmit,
   };

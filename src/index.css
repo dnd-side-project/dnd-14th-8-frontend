@@ -7,6 +7,20 @@
 
 @import "./font-system.css";
 
+/* 결과 시트 스켈레톤의 빛. 300% 폭의 그라데이션을 오른쪽 끝에서 왼쪽 끝으로 옮겨, 가운데의 밝은 띠가 왼쪽에서 오른쪽으로 지나간다. */
+@theme {
+  --animate-skeleton-shimmer: skeleton-shimmer 1.5s linear infinite;
+
+  @keyframes skeleton-shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+}
+
 @layer utilities {
   .scrollbar-hide {
     -ms-overflow-style: none; /* IE and Edge */

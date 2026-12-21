@@ -10,6 +10,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import {
@@ -35,7 +36,10 @@ import {
   getMidpointRecommendations,
 } from "@/domains/location/apis/location-api";
 import { getDeparturesQueryKey } from "@/domains/location/hooks/use-get-departures";
-import { getMidpointRecommendationsQueryKey } from "@/domains/location/hooks/use-get-midpoint-recommendations";
+import {
+  getDeparturesSignature,
+  getMidpointRecommendationsQueryKey,
+} from "@/domains/location/hooks/use-get-midpoint-recommendations";
 import type { MapPageOutletContext } from "@/domains/location/pages/meetings/[meeting-id]/location";
 import { LocationMainPage } from "@/domains/location/pages/meetings/[meeting-id]/location/stations";
 import type {
@@ -225,6 +229,7 @@ function renderResult({
   routes = [],
   departures = DEPARTURES,
   prefillMyInfo = true,
+  invalidateDepartures = false,
 }: {
   path: string;
   /** 있으면 기록에서 path 다음(앞으로 가기)에 둔다. */
@@ -238,6 +243,8 @@ function renderResult({
   departures?: LocationVote[] | null;
   /** false면 내 참여자 정보를 미리 넣지 않는다(첫 조회가 아직 끝나지 않은 상태). */
   prefillMyInfo?: boolean;
+  /** true면 출발지 목록을 무효로 표시해 둔다(출발지를 바꾼 뒤 새 목록을 받지 못한 상태). */
+  invalidateDepartures?: boolean;
 }) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -250,7 +257,11 @@ function renderResult({
     );
   if (prefillMidpoint)
     queryClient.setQueryData(
-      getMidpointRecommendationsQueryKey({ meetingId: "m1" }),
+      // 방법 2: 추천 키에 출발지 목록이 들어간다.
+      [
+        ...getMidpointRecommendationsQueryKey({ meetingId: "m1" }),
+        getDeparturesSignature(departures ?? undefined, false),
+      ],
       {
         centerPoint: STATION,
         registeredCount: 2,
@@ -276,7 +287,13 @@ function renderResult({
       { participantId: 1, name: "락이", locationVoteId: 11, isHost: true },
     );
 
-  return render(
+  if (invalidateDepartures)
+    void queryClient.invalidateQueries({
+      queryKey: getDeparturesQueryKey({ meetingId: "m1" }),
+      refetchType: "none",
+    });
+
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <ShareSheetContext.Provider value={{ share: () => undefined }}>
         <MemoryRouter
@@ -295,6 +312,7 @@ function renderResult({
       </ShareSheetContext.Provider>
     </QueryClientProvider>,
   );
+  return { ...view, queryClient };
 }
 
 function currentUrl() {
@@ -322,6 +340,15 @@ function selectedPin() {
   return document.querySelector<HTMLElement>(
     '[data-testid="map-marker"][data-z="130"]',
   );
+}
+
+/** 결과 시트 스켈레톤. 화면 읽기 기능에는 숨겨 두므로 표시용 속성으로 찾는다. */
+async function findSkeleton() {
+  return waitFor(() => {
+    const skeleton = document.querySelector("[data-result-sheet-skeleton]");
+    if (!skeleton) throw new Error("스켈레톤 없음");
+    return skeleton;
+  });
 }
 
 beforeEach(() => {
@@ -1393,18 +1420,285 @@ describe("참여자 카드의 출발지는 시/구/동으로", () => {
     expect(await screen.findByText("합정역 2호선")).toBeTruthy();
   });
 
-  it("찾는 동안에는 고른 이름을 잠깐 보여 주지 않고 칩 자리만 남긴다", async () => {
+  /** 지도 이름표에도 같은 이름이 있어, 소요 시간이 함께 있는 참여자 카드를 고른다. */
+  function memberCard(name: string) {
+    return screen
+      .queryAllByText(name)
+      .map((element) => element.closest("button"))
+      .find((button) => button?.textContent?.includes("30분"));
+  }
+
+  it("동네 이름을 찾는 동안에는 시트에 스켈레톤만 보여 주고 참여자 카드와 아래 버튼을 그리지 않는다", async () => {
     vi.mocked(findRegionByCoords).mockReturnValue(new Promise(() => {}));
 
-    renderResult({ path: "/meetings/m1/location/stations", routes: ROUTES });
+    renderResult({ path: ROUTES_PATH, routes: ROUTES });
 
-    // 지도 이름표에도 같은 이름이 있어, 소요 시간이 함께 있는 참여자 카드를 고른다.
-    const card = (await screen.findAllByText("락이"))
-      .map((name) => name.closest("button"))
-      .find((button) => button?.textContent?.includes("30분"));
-    if (!card) throw new Error("참여자 카드 없음");
-    expect(within(card).queryByText("강남역 2호선")).toBeNull();
-    expect(card.querySelector('[aria-hidden="true"].invisible')).toBeTruthy();
+    expect(await findSkeleton()).toBeTruthy();
+    expect(memberCard("락이")).toBeUndefined();
+    expect(screen.queryByText("최적의")).toBeNull();
+    expect(screen.queryByText("출발지 관리하기")).toBeNull();
+  });
+
+  it("동네 이름이 모두 오면 스켈레톤을 지우고 시트를 한 번에 그린다", async () => {
+    let resolveFirst: (region: string) => void = () => undefined;
+    vi.mocked(findRegionByCoords).mockImplementation((lat) =>
+      lat === DEPARTURES[0].departureLat
+        ? new Promise((resolve) => {
+            resolveFirst = resolve;
+          })
+        : Promise.resolve("서울 마포구 합정동"),
+    );
+
+    renderResult({ path: ROUTES_PATH, routes: ROUTES });
+
+    // 하나만 오면 아직 그리지 않는다.
+    await waitFor(() => expect(findRegionByCoords).toHaveBeenCalledTimes(2));
+    expect(await findSkeleton()).toBeTruthy();
+    expect(screen.queryByText("서울 마포구 합정동")).toBeNull();
+
+    await act(async () => resolveFirst("서울 강남구 역삼동"));
+
+    expect(await screen.findByText("서울 강남구 역삼동")).toBeTruthy();
+    expect(screen.getByText("서울 마포구 합정동")).toBeTruthy();
+    expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+  });
+
+  describe("동네 이름을 기다리는 동안 장소를 고를 때(PR #308 리뷰)", () => {
+    let restoreHeight: () => void;
+
+    beforeEach(() => {
+      // jsdom은 레이아웃이 없다. 고른 장소 카드 영역을 90px로 둔다. 시트 peek은 손잡이 36px를 더한 126px다.
+      const height = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        "offsetHeight",
+      );
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+        configurable: true,
+        get: () => 90,
+      });
+      restoreHeight = () => {
+        if (height)
+          Object.defineProperty(HTMLElement.prototype, "offsetHeight", height);
+      };
+    });
+
+    afterEach(() => {
+      restoreHeight();
+    });
+
+    /** 동네 이름은 answerRegions를 부를 때까지 오지 않는다. */
+    function holdRegions() {
+      const resolvers: ((region: string | null) => void)[] = [];
+      vi.mocked(findRegionByCoords).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolvers.push(resolve);
+          }),
+      );
+      return async () => {
+        await act(async () => {
+          for (const resolve of resolvers) resolve(null);
+        });
+      };
+    }
+
+    it("장소 링크로 열 때 주변 장소가 먼저 와도, 카드를 그린 뒤 시트 높이를 카드에 맞춘다", async () => {
+      const answerRegions = holdRegions();
+      renderResult({ path: `${LIST_PATH}&place_id=9001`, routes: ROUTES });
+
+      await waitFor(() => expect(searchNearbyPlaces).toHaveBeenCalled());
+      await act(async () => undefined);
+      expect(await findSkeleton()).toBeTruthy();
+
+      await answerRegions();
+
+      expect(
+        await screen.findByRole("heading", { name: "을지 스터디카페" }),
+      ).toBeTruthy();
+      await waitFor(() =>
+        expect(screen.getByTestId("sheet-height").textContent).toBe("126"),
+      );
+    });
+
+    it("기다리는 동안 지도의 장소 핀을 누르면, 카드를 그린 뒤 카드 제목으로 포커스를 옮긴다", async () => {
+      const answerRegions = holdRegions();
+      renderResult({ path: LIST_PATH, routes: ROUTES });
+
+      await waitFor(() =>
+        expect(screen.getAllByTestId("map-pin").length).toBeGreaterThan(0),
+      );
+      expect(await findSkeleton()).toBeTruthy();
+      fireEvent.click(screen.getAllByTestId("map-pin")[0]);
+      expect(currentUrl().searchParams.get("place_id")).toBe("9000");
+
+      await answerRegions();
+
+      const title = await screen.findByRole("heading", {
+        name: "모여 스터디룸",
+      });
+      expect(document.activeElement).toBe(title);
+    });
+  });
+
+  describe("동네 이름이 늦을 때", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("1초가 지나도 못 찾으면 고른 주소로 그리고, 나중에 찾아도 글자를 바꾸지 않는다", async () => {
+      let resolveFirst: (region: string) => void = () => undefined;
+      vi.mocked(findRegionByCoords).mockImplementation((lat) =>
+        lat === DEPARTURES[0].departureLat
+          ? new Promise((resolve) => {
+              resolveFirst = resolve;
+            })
+          : Promise.resolve("서울 마포구 합정동"),
+      );
+
+      renderResult({ path: ROUTES_PATH, routes: ROUTES });
+      await elapse(900);
+
+      expect(
+        document.querySelector("[data-result-sheet-skeleton]"),
+      ).toBeTruthy();
+
+      await elapse(200);
+
+      const card = memberCard("락이");
+      if (!card) throw new Error("참여자 카드 없음");
+      expect(within(card).getByText("강남역 2호선")).toBeTruthy();
+      expect(card.querySelector('[aria-hidden="true"].invisible')).toBeNull();
+      expect(screen.getByText("서울 마포구 합정동")).toBeTruthy();
+      expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
+
+      await act(async () => resolveFirst("서울 강남구 역삼동"));
+      await elapse(100);
+
+      expect(screen.queryByText("서울 강남구 역삼동")).toBeNull();
+      expect(within(card).getByText("강남역 2호선")).toBeTruthy();
+    });
+
+    it("기다리는 동안 출발지 목록이 바뀌면 1초를 새 목록부터 다시 센다(PR #308 리뷰)", async () => {
+      vi.mocked(findRegionByCoords).mockReturnValue(new Promise(() => {}));
+      const { queryClient } = renderResult({
+        path: ROUTES_PATH,
+        routes: ROUTES,
+      });
+      await elapse(600);
+      expect(
+        document.querySelector("[data-result-sheet-skeleton]"),
+      ).toBeTruthy();
+
+      // 다른 참여자가 출발지를 더했고, 새 목록의 추천은 이미 저장돼 있다.
+      const next: LocationVote[] = [
+        ...DEPARTURES,
+        {
+          locationVoteId: 13,
+          participantName: "여락",
+          departureLocation: "서울역 1호선",
+          departureLat: 37.5547,
+          departureLng: 126.9707,
+        },
+      ];
+      const midpointKey = getMidpointRecommendationsQueryKey({
+        meetingId: "m1",
+      });
+      act(() => {
+        queryClient.setQueryData(
+          [...midpointKey, getDeparturesSignature(next, false)],
+          queryClient.getQueryData([
+            ...midpointKey,
+            getDeparturesSignature(DEPARTURES, false),
+          ]),
+        );
+        queryClient.setQueryData(
+          getDeparturesQueryKey({ meetingId: "m1" }),
+          next,
+        );
+      });
+
+      // 처음 목록부터 세면 1초가 지났지만, 새 목록부터는 0.5초다.
+      await elapse(500);
+      expect(
+        document.querySelector("[data-result-sheet-skeleton]"),
+      ).toBeTruthy();
+
+      await elapse(600);
+      expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
+      expect(memberCard("락이")).toBeTruthy();
+    });
+  });
+});
+
+describe("불러오는 동안 스켈레톤(결과 시트)", () => {
+  it("추천을 처음 불러오는 동안 기다리지 않고 바로 참여자 탭 모양의 스켈레톤을 보여 주고 아래 버튼은 숨긴다", () => {
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+
+    const skeleton = document.querySelector("[data-result-sheet-skeleton]");
+    expect(skeleton).toBeTruthy();
+    expect(skeleton?.getAttribute("aria-hidden")).toBe("true");
+    expect(skeleton?.getAttribute("data-result-sheet-skeleton")).toBe(
+      "participants",
+    );
+    // 참여자 카드 두 장 자리가 있다.
+    expect(skeleton?.querySelectorAll(".rounded-lg").length).toBe(2);
+    expect(screen.queryByText("출발지 관리하기")).toBeNull();
+    expect(screen.queryByRole("button", { name: "공유하기" })).toBeNull();
+  });
+
+  it("주변 살펴보기 탭 링크로 열면 장소 목록 모양, 장소를 고른 링크로 열면 장소 카드 모양의 스켈레톤을 보여 준다", () => {
+    const { unmount } = renderResult({
+      path: `${ROUTES_PATH}?tab=nearby`,
+      prefillMidpoint: false,
+    });
+    expect(
+      document
+        .querySelector("[data-result-sheet-skeleton]")
+        ?.getAttribute("data-result-sheet-skeleton"),
+    ).toBe("nearby");
+    unmount();
+
+    renderResult({
+      path: `${ROUTES_PATH}?tab=nearby&place_id=p1`,
+      prefillMidpoint: false,
+    });
+    const skeleton = document.querySelector("[data-result-sheet-skeleton]");
+    expect(skeleton?.getAttribute("data-result-sheet-skeleton")).toBe("place");
+    // 제목과 역 카드 자리 없이 장소 카드 하나다.
+    expect(skeleton?.querySelector(".rounded-xl")).toBeNull();
+  });
+
+  it("빛이 지나가는 상자는 기기의 동작 줄이기 설정을 켜면 멈춘다", () => {
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+
+    const blocks = document.querySelectorAll(
+      "[data-result-sheet-skeleton] .animate-skeleton-shimmer",
+    );
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
+      expect(block.classList.contains("motion-reduce:animate-none")).toBe(true);
+    }
+  });
+
+  it("추천이 오면 스켈레톤을 지운다", async () => {
+    vi.mocked(getMidpointRecommendations).mockResolvedValue(
+      okResponse({
+        centerPoint: STATION,
+        registeredCount: 2,
+        totalCount: 2,
+        recommendations: [station({ routes: [] })],
+      }),
+    );
+
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+
+    expect(await screen.findByText("출발지 관리하기")).toBeTruthy();
+    expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
   });
 });
 
@@ -1543,6 +1837,48 @@ describe("추천역을 받지 못했을 때(T3)", () => {
     }
   });
 
+  it("출발지를 바꾼 뒤 연결이 끊겨 새 목록을 받지 못했으면, 옛 목록으로 저장된 추천을 보여 주지 않는다(PR #308 리뷰)", async () => {
+    onlineManager.setOnline(false);
+    try {
+      // 폼이 목록을 다시 받다가 멈춰 끝난 상태: 옛 목록과 옛 추천이 남고, 목록은 무효로 표시돼 있다.
+      renderResult({ path: ROUTES_PATH, invalidateDepartures: true });
+      // 동네 이름을 기다리는 1초가 지나도록 둔다.
+      await elapse(1_500);
+
+      expect(getDepartures).not.toHaveBeenCalled();
+      expect(screen.queryByText("참여자")).toBeNull();
+      expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+      expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("출발지를 바꾼 뒤 새 목록을 받기 전에 결과 화면을 열면, 받을 때까지 스켈레톤을 보여 준다(PR #308 리뷰)", async () => {
+    let resolveDepartures: (value: AxiosResponse) => void = () => {};
+    vi.mocked(getDepartures).mockReturnValue(
+      new Promise((resolve) => {
+        resolveDepartures = resolve;
+      }),
+    );
+
+    renderResult({ path: ROUTES_PATH, invalidateDepartures: true });
+    await elapse(1_500);
+
+    expect(getDepartures).toHaveBeenCalledTimes(1);
+    expect(
+      document.querySelector("[data-result-sheet-skeleton]"),
+    ).not.toBeNull();
+    expect(screen.queryByText("참여자")).toBeNull();
+
+    // 같은 목록이 오면 저장된 추천을 그대로 쓴다.
+    resolveDepartures(okResponse(DEPARTURES));
+    await elapse(1_500);
+
+    expect(screen.getByText("참여자")).toBeTruthy();
+    expect(getMidpointRecommendations).not.toHaveBeenCalled();
+  });
+
   it("오프라인 실패 화면에서 연결이 돌아와 응답을 기다리는 동안에도 실패 화면과 아래 버튼을 둔다", async () => {
     onlineManager.setOnline(false);
     let answer: (value: AxiosResponse) => void = () => undefined;
@@ -1610,6 +1946,93 @@ describe("추천역을 받지 못했을 때(T3)", () => {
     expect(getMyParticipant).toHaveBeenCalled();
     expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
     expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+  });
+
+  it("출발지 목록도 없이 오프라인으로 열면 스켈레톤에 머물지 않고 실패 화면을 보여 주고, 연결이 돌아와 목록과 추천을 기다리는 동안에도 실패 화면을 둔다(PR #308 리뷰)", async () => {
+    onlineManager.setOnline(false);
+    vi.mocked(getDepartures).mockResolvedValue(okResponse(DEPARTURES));
+    try {
+      renderResult({
+        path: ROUTES_PATH,
+        prefillMidpoint: false,
+        departures: null,
+      });
+      await elapse(0);
+
+      expect(getDepartures).not.toHaveBeenCalled();
+      expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
+      expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+      expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+    } finally {
+      await act(async () => {
+        onlineManager.setOnline(true);
+      });
+    }
+    await elapse(100);
+
+    // 목록을 받아 추천 요청이 나갔지만 응답은 아직이다. 같은 첫 요청이라 실패 화면과 아래 버튼을 둔다(PR #304와 같음).
+    expect(getDepartures).toHaveBeenCalled();
+    expect(getMidpointRecommendations).toHaveBeenCalled();
+    expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+  });
+
+  it("출발지 목록이 먼저 실패하고 추천도 실패하면, 첫 목록을 받아 추천을 기다리는 동안에도 실패 화면을 둔다(PR #308 리뷰)", async () => {
+    vi.mocked(getDepartures).mockRejectedValue(apiError(500, "E500"));
+    vi.mocked(getMidpointRecommendations).mockRejectedValue(
+      apiError(500, "E500"),
+    );
+    renderResult({
+      path: ROUTES_PATH,
+      prefillMidpoint: false,
+      departures: null,
+    });
+    await elapse(1_500);
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+
+    // 10초 자동 조회에서 목록을 처음 받는다. 그 목록의 추천은 아직 오지 않는다.
+    vi.mocked(getDepartures).mockResolvedValue(okResponse(DEPARTURES));
+    vi.mocked(getMidpointRecommendations).mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    await elapse(10_000);
+
+    expect(vi.mocked(getDepartures).mock.calls.length).toBeGreaterThan(1);
+    expect(document.querySelector("[data-result-sheet-skeleton]")).toBeNull();
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+    expect(screen.getByText("출발지 관리하기")).toBeTruthy();
+  });
+
+  it("실패한 뒤 출발지 목록이 바뀌면 새 추천을 기다리는 동안 실패 화면 대신 스켈레톤을 보여 준다(PR #308 리뷰)", async () => {
+    vi.mocked(getMidpointRecommendations).mockRejectedValue(
+      apiError(500, "E500"),
+    );
+    renderResult({ path: ROUTES_PATH, prefillMidpoint: false });
+    await elapse(1_500);
+    expect(screen.getByText(FAILURE_TITLE)).toBeTruthy();
+
+    // 10초 자동 조회에서 다른 참여자가 더한 출발지를 받는다. 새 목록의 추천은 아직 오지 않는다.
+    vi.mocked(getDepartures).mockResolvedValue(
+      okResponse([
+        ...DEPARTURES,
+        {
+          locationVoteId: 13,
+          participantName: "여락",
+          departureLocation: "서울역 1호선",
+          departureLat: 37.5547,
+          departureLng: 126.9707,
+        },
+      ]),
+    );
+    vi.mocked(getMidpointRecommendations).mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    await elapse(10_000);
+
+    expect(getDepartures).toHaveBeenCalled();
+    expect(document.querySelector("[data-result-sheet-skeleton]")).toBeTruthy();
+    expect(screen.queryByText(FAILURE_TITLE)).toBeNull();
   });
 
   it("다시 불러오기를 누르면 10초를 기다리지 않고 요청하고, 받는 동안 버튼은 불러오는 중이다", async () => {
