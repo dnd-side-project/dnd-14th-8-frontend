@@ -157,15 +157,27 @@ export function RouteDetailPage() {
     [recommendations, stationId],
   );
 
+  /**
+   * 출발지 목록에는 참여자 번호가 없어 이름으로 찾는다. 백엔드는 한 모임에 같은 이름을 막지 않는다(코드 기준).
+   * 같은 이름의 출발지가 둘 이상이면 경로 응답의 출발지 이름(participant.departureAddress, 백엔드가 출발지 이름을 넣는다)으로 가린다.
+   * 그래도 하나로 정해지지 않으면 고르지 않는다. 다른 사람의 출발지로 지도를 맞추거나 길찾기를 열지 않게 한다(PR #310 리뷰).
+   */
   const selectedDeparture = useMemo(() => {
     if (!participantName) return null;
 
-    return (
-      departures?.find(
+    const sameName =
+      departures?.filter(
         (locationVote) => locationVote.participantName === participantName,
-      ) ?? null
+      ) ?? [];
+    if (sameName.length <= 1) return sameName[0] ?? null;
+
+    const routeDepartureLocation = personalRoute?.participant.departureAddress;
+    const matched = sameName.filter(
+      (locationVote) =>
+        locationVote.departureLocation === routeDepartureLocation,
     );
-  }, [departures, participantName]);
+    return matched.length === 1 ? matched[0] : null;
+  }, [departures, participantName, personalRoute]);
 
   // 화면을 그리기 전에 맞춘다. 그린 뒤에 맞추면 새 핀이 예전 지도 위에 한 프레임 보인다(결과 화면과 같다).
   // 핀이 둘뿐이라 축소해도 이름표를 점으로 바꾸지 않는다.
@@ -203,16 +215,38 @@ export function RouteDetailPage() {
         }),
   );
 
-  /** 길찾기의 도착역. 개인 루트 응답에는 좌표가 없어 추천역 목록에서 같은 역을 찾는다. */
-  const routeStation = useMemo(
-    () =>
-      personalRoute
-        ? (recommendations.find(
-            (station) => station.stationId === personalRoute.station.stationId,
-          ) ?? null)
-        : null,
-    [personalRoute, recommendations],
-  );
+  /**
+   * 이 화면에서 받은 추천역의 좌표를 역 번호로 기억한다. 역 좌표는 출발지와 상관없이 같다.
+   * 출발지 목록이 바뀌면 새 추천을 받는 동안 목록이 비고, 새 추천에서 이 역이 빠질 수도 있다.
+   * 그래도 이미 본 역이면 길찾기 도착역 좌표로 쓴다(PR #310 리뷰).
+   */
+  const [knownStationCoordinates, setKnownStationCoordinates] = useState<
+    Record<number, { latitude: number; longitude: number }>
+  >({});
+  if (
+    recommendations.some(
+      (station) => !(station.stationId in knownStationCoordinates),
+    )
+  ) {
+    setKnownStationCoordinates((known) => ({
+      ...known,
+      ...Object.fromEntries(
+        recommendations.map((station) => [
+          station.stationId,
+          { latitude: station.latitude, longitude: station.longitude },
+        ]),
+      ),
+    }));
+  }
+
+  /** 길찾기의 도착역 좌표. 개인 루트 응답에는 좌표가 없어 추천역에서 같은 역을 찾는다. */
+  const routeStation = personalRoute
+    ? (recommendations.find(
+        (station) => station.stationId === personalRoute.station.stationId,
+      ) ??
+      knownStationCoordinates[personalRoute.station.stationId] ??
+      null)
+    : null;
 
   // 출발지와 도착역의 좌표를 모두 알 때만 주소를 만든다. 문서는 출발지를 빼면 지금 위치에서 출발한다.
   const naverMapHref =
@@ -233,7 +267,7 @@ export function RouteDetailPage() {
         })
       : null;
 
-  /** 아이폰에서 앱스토어로 보내기를 기다리는 중이면 멈추는 함수. 1.5초 안에 화면을 떠나면 멈춘다. */
+  /** 아이폰에서 앱스토어로 보내기를 기다리는 중이면 멈추는 함수. 1.5초 안에 화면을 떠나거나 역 칩을 누르면 멈춘다. */
   const stopAppStoreFallbackRef = useRef<(() => void) | null>(null);
   useEffect(() => () => stopAppStoreFallbackRef.current?.(), []);
 
@@ -403,12 +437,14 @@ export function RouteDetailPage() {
                         : "neutral-weak"
                     }
                     className="shrink-0"
-                    onClick={() =>
+                    onClick={() => {
+                      // 역만 바뀌고 이 화면은 그대로라 화면을 떠날 때의 정리가 돌지 않는다. 앞 역에서 건 앱스토어 보내기를 여기서 멈춘다(PR #310 리뷰).
+                      stopAppStoreFallbackRef.current?.();
                       navigate(
                         `/meetings/${meetingId}/location/stations/${station.stationId}/participants/${participantId}?${LOCATION_QUERY_PARAMS.routeTab}=${activeTab}`,
                         { replace: true },
-                      )
-                    }
+                      );
+                    }}
                   >
                     {formatStationName(station.stationName)}
                   </Chip>

@@ -219,6 +219,7 @@ function renderRoute({
   route = personalRoute(),
   hasParticipants = true,
   hasRecommendations = true,
+  departures = DEPARTURES,
 }: {
   path?: string;
   /** null이면 경로를 찾지 못한 응답이다(E414, E415, E428). "pending"이면 아직 받는 중이다. */
@@ -227,19 +228,20 @@ function renderRoute({
   hasParticipants?: boolean;
   /** 추천 결과를 이미 받았는지. 결과 화면에서 넘어오면 받아 둔 상태다. */
   hasRecommendations?: boolean;
+  departures?: LocationVote[];
 } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   queryClient.setQueryData(
     getDeparturesQueryKey({ meetingId: "m1" }),
-    DEPARTURES,
+    departures,
   );
   if (hasRecommendations) {
     queryClient.setQueryData(
       [
         ...getMidpointRecommendationsQueryKey({ meetingId: "m1" }),
-        getDeparturesSignature(DEPARTURES, false),
+        getDeparturesSignature(departures, false),
       ],
       {
         centerPoint: { latitude: 37.5663, longitude: 126.9918 },
@@ -268,7 +270,7 @@ function renderRoute({
     );
   }
 
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -283,6 +285,7 @@ function renderRoute({
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return Object.assign(view, { queryClient });
 }
 
 function currentUrl() {
@@ -494,6 +497,48 @@ describe("개인 루트 화면", () => {
       expect(stopFallback).toHaveBeenCalled();
     });
 
+    it("아이폰에서 앱스토어 보내기를 건 뒤 다른 역 칩을 누르면 멈춘다", () => {
+      renderRoute();
+      const link = naverMapLink();
+      if (!link) throw new Error("네이버 지도 버튼이 없다");
+      link.addEventListener("click", (event) => event.preventDefault());
+
+      fireEvent.click(link);
+      expect(stopFallback).not.toHaveBeenCalled();
+
+      // 역만 바뀌고 화면은 그대로라 화면을 떠날 때의 정리가 돌지 않는다.
+      fireEvent.click(screen.getByRole("button", { name: "서울역" }));
+
+      expect(currentUrl().pathname).toBe(
+        "/meetings/m1/location/stations/105/participants/7",
+      );
+      expect(stopFallback).toHaveBeenCalled();
+    });
+
+    it("출발지가 바뀌어 새 추천을 받는 동안에도 이미 본 역이면 버튼을 둔다", async () => {
+      const { queryClient } = renderRoute();
+      const href = naverMapLink()?.getAttribute("href");
+      expect(href).toContain("dlat=37.5663&dlng=126.9918");
+
+      // 다른 참여자가 출발지를 더하면 추천 키가 바뀌어 새 추천을 받는 동안 목록이 빈다.
+      act(() => {
+        queryClient.setQueryData(getDeparturesQueryKey({ meetingId: "m1" }), [
+          ...DEPARTURES,
+          {
+            locationVoteId: 13,
+            participantName: "소락",
+            departureLocation: "노원역 4호선",
+            departureLat: 37.655,
+            departureLng: 127.0613,
+          },
+        ]);
+      });
+
+      // 쿼리가 바뀐 것은 다음 틱에 화면에 알린다.
+      await waitFor(() => expect(skeletons("station-chip")).toHaveLength(3));
+      expect(naverMapLink()?.getAttribute("href")).toBe(href);
+    });
+
     it("터치 화면이 있는 Mac(컴퓨터용 사이트를 요청한 아이패드)도 아이폰처럼 연다", () => {
       setDevice(MAC, 5);
       renderRoute();
@@ -524,6 +569,43 @@ describe("개인 루트 화면", () => {
       expect(naverMapLink()).toBeNull();
       expect(screen.queryByText("네이버 지도에서 보기")).toBeNull();
       expect(card("대중교통")).toBeTruthy();
+    });
+  });
+
+  describe("같은 이름의 출발지가 둘이면", () => {
+    // 앞에 둔 출발지는 같은 이름의 다른 사람이다. 이름만으로 찾으면 이것을 고른다.
+    const SAME_NAME_DEPARTURES: LocationVote[] = [
+      {
+        locationVoteId: 10,
+        participantName: "락이",
+        departureLocation: "신촌역 2호선",
+        departureLat: 37.5552,
+        departureLng: 126.9368,
+      },
+      ...DEPARTURES,
+    ];
+
+    it("경로 응답의 출발지 이름으로 이 사람의 출발지를 고른다", () => {
+      renderRoute({ departures: SAME_NAME_DEPARTURES });
+
+      expect(naverMapLink()?.getAttribute("href")).toContain(
+        "slat=37.4979&slng=127.0276",
+      );
+      expect(vi.mocked(fitMapBounds)).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          points: [
+            expect.anything(),
+            { latitude: 37.4979, longitude: 127.0276, above: 39 },
+          ],
+        }),
+      );
+    });
+
+    it("경로를 받기 전에는 고르지 않아 사람 핀을 그리지 않고 지도도 맞추지 않는다", () => {
+      renderRoute({ departures: SAME_NAME_DEPARTURES, route: "pending" });
+
+      expect(markerTexts()).toEqual(["을지로3가역"]);
+      expect(vi.mocked(fitMapBounds)).not.toHaveBeenCalled();
     });
   });
 
