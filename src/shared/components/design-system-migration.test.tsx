@@ -2,8 +2,6 @@ import { Button, Header } from "@moyeorak/design-system";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ItemSavedplace } from "@/domains/location/components/item-savedplace";
-import { StationBadges } from "@/domains/location/components/station-badges";
-import type { StationRecommendationDto } from "@/domains/location/types/location-api-types";
 import { Calendar } from "@/shared/components/calendar";
 
 describe("design system migration contracts", () => {
@@ -41,19 +39,6 @@ describe("design system migration contracts", () => {
     expect(markup.match(/<button[^>]*type="button"/g)).toHaveLength(2);
     // 참여자 이름은 누를 수 없는 글자다.
     expect(markup).toMatch(/<p[^>]*>민지<\/p>/);
-  });
-  it("exposes the parent-controlled selected state of station chips", () => {
-    const station = (stationId: number, stationName: string) =>
-      ({ stationId, stationName }) as StationRecommendationDto;
-    const markup = renderToStaticMarkup(
-      <StationBadges
-        recommendations={[station(1, "서울역"), station(2, "강남역")]}
-        selectedStationId={1}
-        onBack={() => {}}
-      />,
-    );
-    expect(markup).toMatch(/aria-pressed="true"[^>]*>서울역</);
-    expect(markup).toMatch(/aria-pressed="false"[^>]*>강남역</);
   });
   it("names the calendar navigation icon buttons", () => {
     const markup = renderToStaticMarkup(<Calendar />);

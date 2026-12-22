@@ -73,7 +73,7 @@ export const SizeVariants: Story = {
     );
   },
   args: {
-    iconName: "ArrowRightIcon",
+    iconName: "NameTagTailIcon",
     color: "var(--colors-fg-neutral-strong)",
   },
   argTypes: {
