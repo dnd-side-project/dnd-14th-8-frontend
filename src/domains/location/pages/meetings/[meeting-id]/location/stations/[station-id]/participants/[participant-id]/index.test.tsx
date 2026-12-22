@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
+import { AxiosError, type AxiosResponse } from "axios";
 import { type ReactNode, useState } from "react";
 import {
   MemoryRouter,
@@ -17,6 +20,10 @@ import {
   useNavigationType,
 } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  getMidpointRecommendations,
+  getPersonalRoute,
+} from "@/domains/location/apis/location-api";
 import { getDeparturesQueryKey } from "@/domains/location/hooks/use-get-departures";
 import {
   getDeparturesSignature,
@@ -32,6 +39,8 @@ import type {
 } from "@/domains/location/types/location-api-types";
 import { fitMapBounds } from "@/domains/location/utils/fit-map-bounds";
 import { startAppStoreFallback } from "@/domains/location/utils/naver-map-route";
+import type { ParticipantInfo } from "@/domains/meeting/types/participant-api-types";
+import { listParticipantsQueryKey } from "@/domains/schedule/hooks/use-list-participants";
 
 // 지도 맞춤은 결과 화면 테스트와 map-viewport 테스트가 본다. 여기서는 무엇을 담는지만 본다.
 vi.mock("@/domains/location/utils/fit-map-bounds", async (importOriginal) => ({
@@ -48,6 +57,21 @@ vi.mock("@/domains/location/utils/naver-map-route", async (importOriginal) => ({
     typeof import("@/domains/location/utils/naver-map-route")
   >()),
   startAppStoreFallback: vi.fn(() => stopFallback),
+}));
+
+// 캐시에 넣지 않은 요청은 끝나지 않게 둔다. 불러오는 동안의 화면을 보려고 쓴다.
+vi.mock("@/domains/location/apis/location-api", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/domains/location/apis/location-api")
+  >()),
+  getPersonalRoute: vi.fn(() => new Promise(() => undefined)),
+  getMidpointRecommendations: vi.fn(() => new Promise(() => undefined)),
+}));
+vi.mock("@/domains/meeting/apis/participant-api", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/domains/meeting/apis/participant-api")
+  >()),
+  listParticipants: vi.fn(() => new Promise(() => undefined)),
 }));
 
 // 지도 SDK 없이 핀을 문서에 그린다. 쌓는 순서는 data-z로 남긴다.
@@ -127,6 +151,11 @@ const DEPARTURES: LocationVote[] = [
   },
 ];
 
+const PARTICIPANTS: ParticipantInfo[] = [
+  { participantId: 8, name: "모락", isHost: true },
+  { participantId: 7, name: "락이", isHost: false },
+];
+
 const TRANSIT = {
   distanceMeters: 12_000,
   durationMinutes: 70,
@@ -188,10 +217,16 @@ function MapLayout() {
 function renderRoute({
   path = "/meetings/m1/location/stations/101/participants/7",
   route = personalRoute(),
+  hasParticipants = true,
+  hasRecommendations = true,
 }: {
   path?: string;
-  /** null이면 경로를 찾지 못한 응답이다(E414, E415, E428). */
-  route?: PersonalRouteResponse | null;
+  /** null이면 경로를 찾지 못한 응답이다(E414, E415, E428). "pending"이면 아직 받는 중이다. */
+  route?: PersonalRouteResponse | null | "pending";
+  /** 참여자 목록을 이미 받았는지. 모임 확인 단계(MeetingGuard)가 먼저 불러 둔다. */
+  hasParticipants?: boolean;
+  /** 추천 결과를 이미 받았는지. 결과 화면에서 넘어오면 받아 둔 상태다. */
+  hasRecommendations?: boolean;
 } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -200,28 +235,38 @@ function renderRoute({
     getDeparturesQueryKey({ meetingId: "m1" }),
     DEPARTURES,
   );
-  queryClient.setQueryData(
-    [
-      ...getMidpointRecommendationsQueryKey({ meetingId: "m1" }),
-      getDeparturesSignature(DEPARTURES, false),
-    ],
-    {
-      centerPoint: { latitude: 37.5663, longitude: 126.9918 },
-      registeredCount: 2,
-      totalCount: 2,
-      recommendations: RECOMMENDATIONS,
-    },
-  );
+  if (hasRecommendations) {
+    queryClient.setQueryData(
+      [
+        ...getMidpointRecommendationsQueryKey({ meetingId: "m1" }),
+        getDeparturesSignature(DEPARTURES, false),
+      ],
+      {
+        centerPoint: { latitude: 37.5663, longitude: 126.9918 },
+        registeredCount: 2,
+        totalCount: 2,
+        recommendations: RECOMMENDATIONS,
+      },
+    );
+  }
+  if (hasParticipants) {
+    queryClient.setQueryData(listParticipantsQueryKey({ meetingId: "m1" }), {
+      participants: PARTICIPANTS,
+      totalCount: PARTICIPANTS.length,
+    });
+  }
   const stationId = Number(path.split("/stations/")[1]?.split("/")[0]);
-  queryClient.setQueryData(
-    getPersonalRouteQueryKey({
-      meetingId: "m1",
-      stationId,
-      participantId: 7,
-      mode: "both",
-    }),
-    route,
-  );
+  if (route !== "pending") {
+    queryClient.setQueryData(
+      getPersonalRouteQueryKey({
+        meetingId: "m1",
+        stationId,
+        participantId: 7,
+        mode: "both",
+      }),
+      route,
+    );
+  }
 
   return render(
     <QueryClientProvider client={queryClient}>
@@ -261,6 +306,17 @@ function card(name: "대중교통" | "자동차") {
 
 function naverMapLink() {
   return screen.queryByRole("link", { name: "네이버 지도에서 보기" });
+}
+
+function markerTexts() {
+  return screen
+    .getAllByTestId("map-marker")
+    .map((marker) => marker.textContent)
+    .filter(Boolean);
+}
+
+function skeletons(name: string) {
+  return document.querySelectorAll(`[data-${name}-skeleton]`);
 }
 
 beforeEach(() => {
@@ -471,6 +527,126 @@ describe("개인 루트 화면", () => {
     });
   });
 
+  describe("경로를 받는 동안", () => {
+    it("이름과 역 칩은 그대로 두고, 카드 두 장과 버튼 자리는 막대로 둔다", () => {
+      renderRoute({ route: "pending" });
+
+      expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+        "락이님의 경로",
+      );
+      expect(
+        screen.getByRole("button", { name: "락이님의 경로 닫기" }),
+      ).toBeTruthy();
+      expect(
+        screen
+          .getByRole("button", { name: "을지로3가역" })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+      expect(skeletons("station-chip")).toHaveLength(0);
+
+      const cardSkeletons = skeletons("route-info-card");
+      expect(cardSkeletons).toHaveLength(2);
+      expect(cardSkeletons[0]?.parentElement?.className).toContain(
+        "grid-cols-2",
+      );
+      expect(screen.queryByRole("button", { name: /^대중교통/ })).toBeNull();
+
+      expect(skeletons("naver-map-button")).toHaveLength(1);
+      expect(naverMapLink()).toBeNull();
+      expect(screen.queryByText("경로 정보를 찾지 못했어요")).toBeNull();
+    });
+
+    it("막대는 화면 읽기 기능에 읽히지 않는다", () => {
+      renderRoute({ route: "pending", hasParticipants: false });
+
+      for (const name of ["route-info-card", "naver-map-button"]) {
+        for (const element of skeletons(name)) {
+          expect(element.closest("[aria-hidden='true']")).not.toBeNull();
+        }
+      }
+      const title = document.querySelector(".textStyle_title1");
+      expect(title?.getAttribute("aria-hidden")).toBe("true");
+    });
+
+    it("사람 핀을 먼저 그리고, 고른 역과 출발지로 지도를 맞춘다", () => {
+      renderRoute({ route: "pending" });
+
+      expect(markerTexts()).toEqual(["을지로3가역", "락이"]);
+      expect(vi.mocked(fitMapBounds)).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          points: [
+            { latitude: 37.5663, longitude: 126.9918, above: 91 },
+            { latitude: 37.4979, longitude: 127.0276, above: 39 },
+          ],
+        }),
+      );
+    });
+
+    it("컴퓨터에서는 버튼 자리 막대를 두지 않는다", () => {
+      setDevice(MAC, 0);
+      renderRoute({ route: "pending" });
+
+      expect(skeletons("naver-map-button")).toHaveLength(0);
+      expect(skeletons("route-info-card")).toHaveLength(2);
+    });
+
+    it("참여자 목록도 받기 전이면 제목을 막대로 두고, 닫기 버튼은 이름 없이 읽는다", () => {
+      renderRoute({ route: "pending", hasParticipants: false });
+
+      expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+      expect(screen.getByRole("button", { name: "경로 닫기" })).toBeTruthy();
+      // 이름을 모르면 출발지도 찾지 못해 사람 핀을 그리지 않고, 역 하나로는 지도를 맞추지 않는다.
+      expect(markerTexts()).toEqual(["을지로3가역"]);
+      expect(vi.mocked(fitMapBounds)).not.toHaveBeenCalled();
+    });
+
+    it("추천 결과도 받기 전이면 역 칩 자리에 막대 셋을 두고, 사람 핀만으로는 지도를 맞추지 않는다", () => {
+      renderRoute({ route: "pending", hasRecommendations: false });
+
+      expect(skeletons("station-chip")).toHaveLength(3);
+      expect(screen.queryByRole("button", { name: "을지로3가역" })).toBeNull();
+      expect(markerTexts()).toEqual(["락이"]);
+      expect(vi.mocked(fitMapBounds)).not.toHaveBeenCalled();
+    });
+
+    it("추천 결과를 받지 못하면 역 칩 막대를 거둔다", async () => {
+      vi.mocked(getMidpointRecommendations).mockRejectedValueOnce(
+        new AxiosError("잘못된 요청", "ERR_BAD_REQUEST", undefined, undefined, {
+          status: 400,
+          data: { code: "E400" },
+        } as AxiosResponse),
+      );
+      renderRoute({ route: "pending", hasRecommendations: false });
+
+      expect(skeletons("station-chip")).toHaveLength(3);
+      await waitFor(() => expect(skeletons("station-chip")).toHaveLength(0));
+    });
+
+    it("경로가 오면 막대 자리에 카드와 네이버 지도 버튼이 들어온다", async () => {
+      let resolveRoute: (route: PersonalRouteResponse) => void = () =>
+        undefined;
+      vi.mocked(getPersonalRoute).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveRoute = (route) =>
+              resolve({ data: { data: route } } as Awaited<
+                ReturnType<typeof getPersonalRoute>
+              >);
+          }),
+      );
+      renderRoute({ route: "pending" });
+      expect(skeletons("route-info-card")).toHaveLength(2);
+
+      act(() => resolveRoute(personalRoute()));
+
+      // 쿼리 결과는 다음 틱에 화면에 알린다.
+      await waitFor(() => expect(skeletons("route-info-card")).toHaveLength(0));
+      expect(skeletons("naver-map-button")).toHaveLength(0);
+      expect(card("대중교통").getAttribute("aria-pressed")).toBe("true");
+      expect(naverMapLink()).not.toBeNull();
+    });
+  });
+
   it("경로를 찾지 못하면 실패 화면을 보여 주고 네이버 지도 버튼은 없다", () => {
     renderRoute({ route: null });
 
@@ -479,6 +655,13 @@ describe("개인 루트 화면", () => {
       screen.getByRole("button", { name: "중간지점 결과로 돌아가기" }),
     ).toBeTruthy();
     expect(naverMapLink()).toBeNull();
+  });
+
+  it("실패 화면에서도 고른 역과 이 사람의 출발지를 지도에 그린다", () => {
+    renderRoute({ route: null });
+
+    expect(markerTexts()).toEqual(["을지로3가역", "락이"]);
+    expect(vi.mocked(fitMapBounds)).toHaveBeenCalled();
   });
 
   it("대중교통과 자동차 경로가 모두 없으면 실패 화면을 보여 준다", () => {

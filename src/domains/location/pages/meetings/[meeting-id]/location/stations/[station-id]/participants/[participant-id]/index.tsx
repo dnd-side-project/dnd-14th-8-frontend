@@ -19,6 +19,11 @@ import {
   RouteInfoCard,
   type RouteInfoDetail,
 } from "@/domains/location/components/route-info-card";
+import { RouteInfoCardSkeleton } from "@/domains/location/components/route-info-card-skeleton";
+import {
+  SkeletonBlock,
+  SkeletonTextLine,
+} from "@/domains/location/components/skeleton-block";
 import { TextPin } from "@/domains/location/components/text-pin";
 import {
   LOCATION_QUERY_PARAMS,
@@ -43,6 +48,7 @@ import {
   type NaverMapRouteMode,
   startAppStoreFallback,
 } from "@/domains/location/utils/naver-map-route";
+import { useListParticipants } from "@/domains/schedule/hooks/use-list-participants";
 import { FixedBottomArea } from "@/shared/components/fixed-bottom-area";
 import { cn } from "@/shared/utils/cn";
 import { getMobileOs } from "@/shared/utils/mobile-os";
@@ -73,19 +79,32 @@ export function RouteDetailPage() {
   const { data: departures, isError: hasDeparturesFailed } = useGetDepartures({
     meetingId,
   });
-  const { data: midpoint } = useGetMidpointRecommendations({
-    meetingId,
-    departuresSignature: getDeparturesSignature(
-      departures,
-      hasDeparturesFailed,
-    ),
-  });
+  const { data: midpoint, isError: hasMidpointFailed } =
+    useGetMidpointRecommendations({
+      meetingId,
+      departuresSignature: getDeparturesSignature(
+        departures,
+        hasDeparturesFailed,
+      ),
+    });
+  // 모임 확인 단계(MeetingGuard)가 늘 불러 두는 참여자 목록이다. 이름을 경로보다 먼저 알 수 있다.
+  const { data: participantList } = useListParticipants({ meetingId });
   const { data: personalRoute, isLoading } = useGetPersonalRoute({
     meetingId,
     stationId: Number(stationId),
     participantId: Number(participantId),
     mode: "both",
   });
+
+  /**
+   * 경로 응답의 이름과 참여자 목록의 이름은 백엔드에서 같은 값(participant.getName())이다.
+   * 경로는 받을 때마다 ODsay와 카카오를 새로 불러 늦으므로, 그 전에는 목록에서 찾은 이름으로 제목과 사람 핀을 그린다.
+   */
+  const participantName =
+    personalRoute?.participant.participantName ??
+    participantList?.participants.find(
+      (participant) => participant.participantId === Number(participantId),
+    )?.name;
 
   const recommendations = midpoint?.recommendations ?? [];
   const requestedTab = parseRouteTab(
@@ -139,7 +158,6 @@ export function RouteDetailPage() {
   );
 
   const selectedDeparture = useMemo(() => {
-    const participantName = personalRoute?.participant.participantName;
     if (!participantName) return null;
 
     return (
@@ -147,7 +165,7 @@ export function RouteDetailPage() {
         (locationVote) => locationVote.participantName === participantName,
       ) ?? null
     );
-  }, [departures, personalRoute]);
+  }, [departures, participantName]);
 
   // 화면을 그리기 전에 맞춘다. 그린 뒤에 맞추면 새 핀이 예전 지도 위에 한 프레임 보인다(결과 화면과 같다).
   // 핀이 둘뿐이라 축소해도 이름표를 점으로 바꾸지 않는다.
@@ -241,9 +259,11 @@ export function RouteDetailPage() {
   const sheetContentRef = useRef<HTMLDivElement>(null);
   const [sheetContentHeight, setSheetContentHeight] = useState<number>();
   const showsRoute = !isLoading && hasRoute;
+  // 불러오는 동안의 스켈레톤과 경로는 같은 틀 안에서 바뀌므로 높이를 이어서 잰다.
+  const showsRouteFrame = isLoading || showsRoute;
   useLayoutEffect(() => {
     const element = sheetContentRef.current;
-    if (!showsRoute || !element) return;
+    if (!showsRouteFrame || !element) return;
 
     const update = () => {
       const contentHeight = element.offsetHeight;
@@ -257,7 +277,7 @@ export function RouteDetailPage() {
     return () => {
       observer.disconnect();
     };
-  }, [showsRoute]);
+  }, [showsRouteFrame]);
 
   const routeCards: {
     tab: RouteTab;
@@ -308,16 +328,13 @@ export function RouteDetailPage() {
         />
       )}
 
-      {selectedDeparture && personalRoute && (
+      {selectedDeparture && participantName && (
         <MapMarker
           latitude={selectedDeparture.departureLat}
           longitude={selectedDeparture.departureLng}
           zIndex={PIN_Z_INDEX.personLabel}
         >
-          <TextPin
-            text={personalRoute.participant.participantName}
-            variant="black"
-          />
+          <TextPin text={participantName} variant="black" />
         </MapMarker>
       )}
 
@@ -326,19 +343,31 @@ export function RouteDetailPage() {
         peekContentHeight={sheetContentHeight}
         onHeightChange={setSheetHeight}
       >
-        {isLoading ? null : personalRoute && showsRoute ? (
+        {/* 경로를 받는 동안에는 같은 틀에 스켈레톤을 둔다. 이미 아는 이름과 역 칩은 그대로 보여 주고, 경로에서 오는 값의 자리만 막대로 둔다(#309). */}
+        {showsRouteFrame ? (
           // 위 4px는 시트 위쪽 끝에 붙은 닫기 버튼의 포커스 링(두께 2px, 간격 2px)이 시트 스크롤 영역에 잘리지 않게 둔다(장소 카드와 같다).
           <div ref={sheetContentRef} className="flex flex-col pt-1">
             <div className="flex flex-col gap-4 border-stroke-neutral-subtler border-b px-5 pb-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="textStyle_title1 min-w-0 truncate text-fg-neutral-strong">
-                  <span className="text-fg-brand-default">
-                    {personalRoute.participant.participantName}
-                  </span>
-                  님의 경로
-                </h2>
+                {participantName ? (
+                  <h2 className="textStyle_title1 min-w-0 truncate text-fg-neutral-strong">
+                    <span className="text-fg-brand-default">
+                      {participantName}
+                    </span>
+                    님의 경로
+                  </h2>
+                ) : (
+                  <SkeletonTextLine
+                    textStyle="textStyle_title1"
+                    blockClassName="h-5 w-36"
+                  />
+                )}
                 <IconButton
-                  aria-label={`${personalRoute.participant.participantName}님의 경로 닫기`}
+                  aria-label={
+                    participantName
+                      ? `${participantName}님의 경로 닫기`
+                      : "경로 닫기"
+                  }
                   size="sm"
                   variant="clear"
                   className="shrink-0"
@@ -353,6 +382,16 @@ export function RouteDetailPage() {
                 className="scrollbar-hide -mx-5 -my-1 flex gap-2 overflow-x-auto px-5 py-1"
                 ref={attachRevealFocusedChip}
               >
+                {/* 추천 결과를 받기 전에는 칩 자리에 막대 셋을 둔다. 추천역은 최대 세 곳이다(백엔드 TOP_RECOMMENDATIONS). */}
+                {!midpoint &&
+                  !hasMidpointFailed &&
+                  [0, 1, 2].map((index) => (
+                    <SkeletonBlock
+                      key={index}
+                      data-station-chip-skeleton
+                      className="h-[34px] w-20 rounded-full"
+                    />
+                  ))}
                 {recommendations.map((station) => (
                   <Chip
                     key={station.stationId}
@@ -381,19 +420,23 @@ export function RouteDetailPage() {
             <div
               className={cn(
                 "grid gap-3 px-5 pt-5 pb-[calc(var(--fixed-bottom-area-height,0px)+20px)]",
-                routeCards.length > 1 ? "grid-cols-2" : "grid-cols-1",
+                isLoading || routeCards.length > 1
+                  ? "grid-cols-2"
+                  : "grid-cols-1",
               )}
             >
-              {routeCards.map((card) => (
-                <RouteInfoCard
-                  key={card.tab}
-                  mode={card.tab}
-                  durationMinutes={card.durationMinutes}
-                  details={card.details}
-                  selected={card.tab === activeTab}
-                  onClick={() => handleCardSelect(card.tab)}
-                />
-              ))}
+              {isLoading
+                ? [0, 1].map((index) => <RouteInfoCardSkeleton key={index} />)
+                : routeCards.map((card) => (
+                    <RouteInfoCard
+                      key={card.tab}
+                      mode={card.tab}
+                      durationMinutes={card.durationMinutes}
+                      details={card.details}
+                      selected={card.tab === activeTab}
+                      onClick={() => handleCardSelect(card.tab)}
+                    />
+                  ))}
             </div>
           </div>
         ) : (
@@ -418,6 +461,21 @@ export function RouteDetailPage() {
         )}
       </BottomSheet>
 
+      {/* 불러오는 동안에는 버튼 자리에 같은 크기의 막대를 둔다. 버튼을 숨기면 시트 아래 여백이 버튼 영역 높이만큼 줄었다가 늘어난다. */}
+      {isLoading && mobileOs && (
+        <FixedBottomArea>
+          <ActionArea
+            type="single"
+            main={
+              // 디자인 시스템 Button xl과 같은 높이와 모서리다(54px, 8px, 화면에서 잼).
+              <SkeletonBlock
+                data-naver-map-button-skeleton
+                className="h-[54px] w-full rounded-lg"
+              />
+            }
+          />
+        </FixedBottomArea>
+      )}
       {/* 앱 주소는 window.open이 아니라 같은 창의 링크로 연다. 아이폰 홈 화면 앱은 window.open 때 빈 창을 먼저 띄운다(#282). 아이폰은 앱이 없을 때를 위해 누를 때 앱스토어 보내기를 건다. 안드로이드 intent 주소는 앱이 없으면 브라우저가 Play 스토어로 보낸다. */}
       {!isLoading && naverMapHref && (
         <FixedBottomArea>
