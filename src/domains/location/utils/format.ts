@@ -45,17 +45,3 @@ export function formatStationName(stationName: string) {
 
   return `${name}역`;
 }
-
-export function formatDepartureDateTime(isoDateTime?: string | null) {
-  if (!isoDateTime) return "출발 시간 선택";
-
-  const date = new Date(isoDateTime);
-  if (Number.isNaN(date.getTime())) return "출발 시간 선택";
-
-  const month = date.getMonth() + 1;
-  const day = date.getDate();
-  const hour = String(date.getHours()).padStart(2, "0");
-  const minute = String(date.getMinutes()).padStart(2, "0");
-
-  return `${month}월 ${day}일 ${hour}:${minute} 출발`;
-}
