@@ -1,36 +1,8 @@
+import {
+  SkeletonBlock as Block,
+  SkeletonTextLine as TextLine,
+} from "@/domains/location/components/skeleton-block";
 import { cn } from "@/shared/utils/cn";
-
-/**
- * 회색 상자. 빛이 왼쪽에서 오른쪽으로 1.5초마다 지나간다(SEED 스켈레톤 기본값).
- * 기기에서 동작 줄이기를 켜면 빛이 지나가지 않고 회색 상자로만 둔다.
- */
-const BLOCK =
-  "block shrink-0 rounded-md bg-linear-to-r from-fill-neutral-subtler via-fill-neutral-faintest to-fill-neutral-subtler [background-size:300%_100%] animate-skeleton-shimmer motion-reduce:animate-none";
-
-function Block({ className }: { className: string }) {
-  return <span className={cn(BLOCK, className)} />;
-}
-
-/**
- * 글자 한 줄의 자리. 결과와 같은 글자 스타일을 줘서 줄 높이를 맞추고, 가운데에 상자를 둔다.
- * 폭 없는 공백(U+200B)이 줄 높이를 만든다.
- */
-function TextLine({
-  textStyle,
-  blockClassName,
-  className,
-}: {
-  textStyle: string;
-  blockClassName: string;
-  className?: string;
-}) {
-  return (
-    <span className={cn(textStyle, "flex items-center", className)}>
-      {"​"}
-      <Block className={blockClassName} />
-    </span>
-  );
-}
 
 /** 추천역 카드(StationCard) 모양. 순위, 역 이름, 노선 배지 두 개, 평균 시간 자리다. */
 function StationCardShape() {
